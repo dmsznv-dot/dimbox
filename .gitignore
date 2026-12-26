@@ -1,0 +1,3 @@
+node_modules/
+.room*
+.DS_Store
