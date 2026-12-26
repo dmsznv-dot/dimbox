@@ -6,6 +6,7 @@ const solo = process.argv.includes("--solo");
 const temp = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "dimbox-"),
 );
+console.log(temp);
 const proc = spawn(process.execPath, ["server.js"], {
   env: {
     ...process.env,
@@ -67,17 +68,53 @@ const proc = spawn(process.execPath, ["server.js"], {
     }
     await h.waitForFunction(() => s.players.length === 3);
     await h.screenshot({ path: temp + "/host.png" });
-    for (const game of [0, 1]) {
+    if (!solo) {
+      await ps[1].waitForFunction(() => s.players?.length === 3);
+      assert.equal(await ps[1].evaluate(() => s.owner), false);
+      await ps[1].evaluate(() => act("start"));
+      await ps[1].waitForFunction(() => s.phase === "lobby");
+    }
+    await ps[0].locator("#stage .primary").click();
+    await ps[0].locator("#tools button").click();
+    ps[0].once("dialog", (d) => d.accept());
+    await ps[0].getByText("В лобби", { exact: true }).click();
+    await h.waitForFunction(() => s.phase === "lobby");
+
+    for (const game of process.argv.includes("--shirts") ? [1] : [0, 1]) {
       await h.locator(".card").nth(game).click();
-      await h.click(".primary");
+      await ps[0].locator("#stage .primary").click();
       await h.waitForFunction(() => s.phase !== "lobby");
+      await ps[0].locator("#tools button").click();
+      await h.waitForFunction(() => s.paused);
+      await ps[0].getByText("Продолжить", { exact: true }).click();
+      await h.waitForFunction(() => !s.paused);
       let reloaded = false;
       for (let n = 0; n < 40; n++) {
         let { phase, seq } = await h.evaluate(() => s);
         console.log(phase, seq);
         if (phase === "end") break;
         for (const p of ps) await p.waitForFunction((i) => s.seq === i, seq);
+        if (phase === "vote")
+          assert.ok(await h.evaluate(() => s.duel.every((d) => !d.voters)));
         if (phase === "result") {
+          if (game) {
+            await h.waitForSelector(".votes span");
+            assert.ok(
+              await h.evaluate(() => {
+                const total =
+                  s.players.length - new Set(s.duel.map((d) => d.author)).size;
+                return s.duel.every(
+                  (d) =>
+                    d.voters.length === d.count &&
+                    (d.bonus || 0) === (d.count === total ? 200 : 0),
+                );
+              }),
+            );
+            await h.screenshot({
+              path: temp + "/show.png",
+              animations: "disabled",
+            });
+          }
           if (solo)
             assert.ok(
               await h.evaluate(
@@ -105,18 +142,38 @@ const proc = spawn(process.execPath, ["server.js"], {
                 reloaded = true;
               }
               for (const input of await p.locator("input[required]").all())
-                await input.fill("Шутка " + i);
+                await input.fill(
+                  game
+                    ? "Слишком крутой для обычной футболки " + i
+                    : "Шутка " + i,
+                );
               await p.click("form button");
             } else if (phase === "vote")
               await p.locator("button.answer").first().click();
             else if (phase === "paint") {
+              assert.equal(
+                await p.evaluate(
+                  () =>
+                    getComputedStyle(document.querySelector("#pad")).userSelect,
+                ),
+                "none",
+              );
               const r = await p.locator("#pad").boundingBox();
               await p.mouse.move(r.x + 50, r.y + 80);
               await p.mouse.down();
               await p.mouse.move(r.x + 195, r.y + 220, { steps: 10 });
               await p.mouse.up();
               await p.click(".primary");
-            } else if (phase === "make") await p.click(".primary");
+            } else if (phase === "make") {
+              await p.click('[data-a="1"]');
+              await p.click('[data-l="1"]');
+              assert.ok(await p.evaluate(() => model.a === 1 && model.l === 1));
+              await p.screenshot({
+                path: temp + "/studio.png",
+                animations: "disabled",
+              });
+              await p.click(".primary");
+            }
           }
         await h.waitForFunction((i) => s.seq !== i, seq, { timeout: 8500 });
       }
@@ -135,7 +192,7 @@ const proc = spawn(process.execPath, ["server.js"], {
           assert.ok(fs.statSync(temp + "/" + i + ".png").size > 1000);
         }
       }
-      await h.click(".primary");
+      await ps[0].locator("#stage .primary").click();
       await h.waitForFunction(() => s.phase === "lobby");
     }
   } finally {

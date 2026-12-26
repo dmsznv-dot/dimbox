@@ -60,7 +60,7 @@ function people(remove = false) {
     s.players
       .map(
         (p) =>
-          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${esc(faces[p.i])}</span>${name(p.i)} ${p.bot ? '<small class="good">БОТ</small>' : ""} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.phase === "lobby" ? "" : " · " + p.score}</div>`,
+          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${esc(faces[p.i])}</span>${name(p.i)} ${p.owner ? '<small class="good">Хозяин</small>' : ""} ${p.bot ? '<small class="good">БОТ</small>' : ""} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.phase === "lobby" ? "" : " · " + p.score}</div>`,
       )
       .join("") +
     "</div>"
@@ -112,7 +112,11 @@ function waiting() {
   return (
     '<section class="box">' +
     (s.phase === "lobby"
-      ? "<h2>" + games[s.game] + "</h2><p>Ты в игре! Ждём старта.</p>"
+      ? "<h2>" +
+        games[s.game] +
+        "</h2><p>Ты в игре! " +
+        (s.owner ? "Запусти партию, когда все соберутся." : "Ждём старта.") +
+        "</p>"
       : title() +
         "<h2>" +
         (s.done ? "Готово!" : prompts[s.phase]) +
@@ -159,8 +163,22 @@ function submitText(e) {
   if (s.tasks && a.some((x) => !x)) return;
   send(a.filter(Boolean));
 }
+function runway() {
+  const tie = s.duel[0].count === s.duel[1].count;
+  return `<section class="runway"><div class="row">${title()}<h3>${tie ? "Ничья · чемпион остаётся" : "Побеждает " + name(s.duel[s.winner].author)}</h3></div>
+ <div class="match">${s.duel
+   .map(
+     (d, i) => `<article class="look ${s.winner === i ? "victory" : ""}">
+ <div class="votes">${d.voters?.map((v, j) => `<span style="--delay:${j * 100}ms;--t:${colors[v]}">${name(v)}</span>`).join("") || "<small>Нет голосов</small>"}</div>
+ <canvas class="shirt" id="shirt${i}"></canvas>
+ <div class="tally"><b>${name(d.author)}</b> · ♥ ${d.count} · +${d.points}
+ ${d.bonus ? `<strong>Единогласно! Включая +${d.bonus}</strong>` : ""}</div></article>`,
+   )
+   .join("")}<i>VS</i></div></section>`;
+}
 function battle() {
   const result = s.phase === "result";
+  if (s.game && result && host) return runway();
   const block = !host && (result || s.done);
   return (
     title() +
@@ -233,7 +251,9 @@ function finish() {
           "</span></p>",
       )
       .join("") +
-    (host ? control("Вернуться в лобби", "lobby", 0, "primary") : "") +
+    (host || s.owner
+      ? control("Вернуться в лобби", "lobby", 0, "primary")
+      : "") +
     '<div class="sep"></div>' +
     (s.game
       ? '<h2>Галерея · чемпион первым</h2><div class="gallery">' +
@@ -271,13 +291,29 @@ function render() {
       '</span><h1>Как тебя зовут?</h1><form onsubmit="enter(event)"><input id="nick" required maxlength="16" placeholder="Твой ник"><button class="primary wide">Войти　→</button></form><p id="error"></p></section>';
   else if (s.phase === "locked")
     html = "<h2>Игра уже идёт</h2>Заходи в следующую партию";
-  else if (s.phase === "lobby") html = host ? lobby() : waiting();
+  else if (s.phase === "lobby")
+    html = host
+      ? lobby()
+      : waiting() +
+        (s.owner
+          ? control(
+              "Начать игру →",
+              "start",
+              0,
+              "primary wide",
+              s.players.length < 3 || s.players.some((p) => !p.online),
+            )
+          : "");
   else if (s.phase === "end") html = finish();
   else if (["vote", "result"].includes(s.phase)) html = battle();
   else if (host || s.done) html = waiting();
   else if (s.phase === "paint") html = paint();
   else if (s.phase === "make") html = make();
   else html = fields();
+  document.body.classList.toggle(
+    "drawing",
+    !host && s.phase === "paint" && !s.done,
+  );
   $("stage").innerHTML = html;
   if ($("pad")) setupPad();
   if (!host && !s.done && ["paint", "write", "lines", "make"].includes(s.phase))
@@ -297,6 +333,7 @@ function update() {
       : "● Онлайн";
   $("tools").innerHTML =
     (playing ? '<span id="clock">' + s.left + "</span> " : "") +
+    (s.owner && playing ? control("Ⅱ Пауза", "pause", 0) : "") +
     (host && playing
       ? control("Ⅱ Пауза", "pause", 0) +
         button("Далее →", "if(confirm('Завершить этап досрочно?'))act('next')")
@@ -315,7 +352,7 @@ function update() {
         .map((p) => name(p.i))
         .join(", ") || "Игра приостановлена") +
       "</p><p>Для возврата откройте игру в том же браузере</p>" +
-      (host
+      (host || s.owner
         ? (s.players.some((p) => !p.online)
             ? s.players.filter((p) => p.online).length >= 2
               ? control("Играть без выбывших", "skip", 0, "primary")
@@ -429,6 +466,10 @@ function undo() {
 function setupPad() {
   const pad = $("pad"),
     ctx = pad.getContext("2d");
+  window.getSelection()?.removeAllRanges();
+  pad.oncontextmenu = pad.onselectstart = () => false;
+  for (const event of ["touchstart", "touchmove"])
+    pad.addEventListener(event, (e) => e.preventDefault(), { passive: false });
   function point(e) {
     const r = pad.getBoundingClientRect();
     return [
@@ -439,6 +480,7 @@ function setupPad() {
   let prev;
   pad.onpointerdown = (e) => {
     if (!e.isPrimary) return;
+    e.preventDefault();
     pad.setPointerCapture(e.pointerId);
     drag = true;
     strokes.push(ctx.getImageData(0, 0, 420, 420));
@@ -486,16 +528,19 @@ function make() {
   model = { a: 0, l: 0, c: 0, f: 0, y: 0 };
   return (
     title() +
-    '<canvas class="shirt" id="preview"></canvas>' +
+    `<section class="studio"><canvas class="shirt" id="preview"></canvas><div class="rack" aria-label="Принты">${s.hand.art.map((art, i) => `<button data-a="${i}" onclick="choose('a',${i})"><img src="${art.src}" alt="Принт ${i + 1}"></button>`).join("")}</div></section>
+    <div class="strip" aria-label="Слоганы">${s.hand.lines.map((l, i) => `<button data-l="${i}" onclick="choose('l',${i})">${esc(l.text)}</button>`).join("")}</div>` +
     palette(colors.slice(0, 6), "fabric") +
     '<div class="actions">' +
-    button("Рисунок ↻", "cycle('a',s.hand.art.length)") +
-    button("Слоган ↻", "cycle('l',s.hand.lines.length)") +
     button("Шрифт ↻", "cycle('f',3)") +
     button("Сдвиг ↕", "model.y=model.y===1?-1:model.y+1;preview()") +
     "</div>" +
     button("На подиум →", "send(model)", "wide primary")
   );
+}
+function choose(k, i) {
+  model[k] = i;
+  preview();
 }
 function cycle(key, n) {
   model[key] = (model[key] + 1) % n;
@@ -506,6 +551,15 @@ function fabric(i) {
   preview();
 }
 function preview() {
+  for (const k of ["a", "l"])
+    document
+      .querySelectorAll("[data-" + k + "]")
+      .forEach((el) =>
+        el.setAttribute("aria-pressed", Number(el.dataset[k]) === model[k]),
+      );
+  document
+    .querySelectorAll(".swatch")
+    .forEach((el, i) => el.classList.toggle("selected", i === model.c));
   drawShirt($("preview"), {
     ...model,
     src: s.hand.art[model.a].src,
@@ -530,38 +584,13 @@ function drawShirt(canvas, t, print = false) {
     ctx.scale(2, 2);
     if (print) ctx.translate(-140, -134 - t.y * 30);
     else {
-      ctx.fillStyle = colors[t.c];
-      ctx.strokeStyle = "#171421";
-      ctx.lineWidth = 6;
-      ctx.lineJoin = "round";
-      const path = new Path2D(
-        "M215 24 Q300 124 385 24 L480 55 590 168 505 267 460 230 460 575 140 575 140 230 95 267 10 168 120 55Z",
-      );
-      ctx.fill(path);
-      ctx.stroke(path);
-      ctx.lineWidth = 3;
-      ctx.stroke(
-        new Path2D(
-          "M196 30 Q300 165 404 30 M145 558H455 M29 152L109 245 M571 152L491 245",
-        ),
-      );
+      fabricShape(ctx, colors[t.c]);
     }
     ctx.translate(0, t.y * 30);
     ctx.drawImage(img, 171, 140, 258, 258);
     ctx.fillStyle = "#171421";
     ctx.textAlign = "center";
-    const letters = Array.from(t.text);
-    const rows = [];
-    while (letters.length) {
-      let n = 16;
-      rows.push(letters.splice(0, n).join("").trim());
-    }
-    ctx.font = [
-      "900 30px Arial",
-      "italic bold 29px Georgia",
-      "bold 26px monospace",
-    ][t.f];
-    rows.forEach((r, i) => ctx.fillText(r, 300, 423 + i * 27, 302));
+    lettering(ctx, t);
   }
   if (img.complete && img.naturalWidth) renderImage();
   else img.addEventListener("load", renderImage, { once: true });
@@ -614,3 +643,108 @@ document.addEventListener("input", (e) => {
 document.addEventListener("click", () => {
   if ($("pad") || $("preview")) persistDraft();
 });
+
+function lettering(ctx, t) {
+  const words = t.text.trim().split(/\s+/);
+  const family = [
+    "900 SIZEpx Arial",
+    "italic bold SIZEpx Georgia",
+    "bold SIZEpx monospace",
+  ][t.f];
+  let rows, size;
+  for (size = 36; size >= 8; size--) {
+    ctx.font = family.replace("SIZE", size);
+    rows = [];
+    let line = "";
+    for (const word of words) {
+      const next = line ? line + " " + word : word;
+      if (line && ctx.measureText(next).width > 292) {
+        rows.push(line);
+        line = word;
+      } else line = next;
+    }
+    rows.push(line);
+    if (
+      rows.length * size * 1.07 <= 99 &&
+      rows.every((r) => ctx.measureText(r).width <= 292)
+    )
+      break;
+  }
+  ctx.textBaseline = "middle";
+  rows.forEach((r, i) =>
+    ctx.fillText(r, 300, 449 + (i - (rows.length - 1) / 2) * size * 1.07, 292),
+  );
+}
+function fabricShape(c, color) {
+  c.save();
+  const edge = "#201929";
+  const path = new Path2D(
+    "M213 25 Q300 54 387 25 Q429 44 480 61 Q513 75 584 175 Q561 219 505 251 L466 213 Q454 294 463 405 L460 485 Q469 528 464 565 Q303 589 136 565 Q129 537 140 485 L137 405 Q146 294 134 213 L95 251 Q39 219 16 175 Q87 75 120 61 Q171 44 213 25Z",
+  );
+  c.lineJoin = "round";
+  c.lineWidth = 6;
+  c.strokeStyle = edge;
+  c.fillStyle = color;
+  c.fill(path);
+  c.save();
+  c.clip(path);
+  const light = c.createLinearGradient(10, 0, 590, 0);
+  for (const [x, a] of [
+    [0, -0.17],
+    [0.12, 0.14],
+    [0.2, -0.08],
+    [0.235, -0.28],
+    [0.29, 0.05],
+    [0.45, 0.12],
+    [0.65, 0],
+    [0.75, -0.1],
+    [0.79, -0.26],
+    [0.84, 0.06],
+    [1, -0.16],
+  ])
+    light.addColorStop(
+      x,
+      "rgba(" + (a > 0 ? "255,255,255" : "27,12,43") + "," + Math.abs(a) + ")",
+    );
+  c.fillStyle = light;
+  c.fillRect(0, 0, 600, 600);
+  const fill = (d, col) => {
+    c.fillStyle = col;
+    c.fill(new Path2D(d));
+  };
+  const seam = (d, col, w) => {
+    c.strokeStyle = col;
+    c.lineWidth = w;
+    c.stroke(new Path2D(d));
+  };
+  for (let i = 0; i < 2; i++) {
+    c.save();
+    if (i) {
+      c.translate(600, 0);
+      c.scale(-1, 1);
+    }
+    fill(
+      "M134 217 Q110 156 120 97 Q126 156 138 185 Q133 128 161 76 Q136 160 148 260Z",
+      "#23153940",
+    );
+    fill("M128 209 Q95 170 57 155 Q105 166 135 192Z", "#2315392c");
+    fill("M137 336 Q143 287 203 255 Q157 289 137 373Z", "#27143b1c");
+    fill("M141 482 Q164 503 218 511 Q166 513 134 498Z", "#2417372b");
+    fill("M134 508 Q158 535 228 535 Q168 545 134 526Z", "#29174921");
+    fill("M141 507 Q175 516 223 514 Q178 524 141 514Z", "#ffffff42");
+    fill("M134 73 Q161 66 213 39 L190 67Z", "#ffffff42");
+    seam("M25 159 Q50 203 107 239", "#20152785", 3);
+    seam("M25 154 Q50 198 107 234", "#ffffff69", 2);
+    c.restore();
+  }
+  fill("M210 20 Q300 142 390 20Z", "#1b152d95");
+  seam("M206 24 C236 111 364 111 394 24", edge, 5);
+  seam("M192 29 C230 133 370 133 408 29", "#26183380", 3);
+  seam("M198 29 C233 124 367 124 402 29", "#ffffff90", 4);
+  seam("M133 548 Q302 572 467 548", "#21163880", 3);
+  c.setLineDash([5, 4]);
+  seam("M133 554 Q302 578 467 554", "#28163966", 2);
+  c.restore();
+  c.stroke(path);
+  c.restore();
+}

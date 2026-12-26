@@ -61,6 +61,7 @@ const active = () => !["lobby", "end"].includes(s.phase);
 const paused = () =>
   active() && (s.pause || s.players.some((p) => !online(p) && !p.skip));
 const self = (c) => s.players.find((p) => p.key === c.data.key);
+const owner = () => s.players.find((p) => !p.bot);
 const clean = (x, n) => (typeof x === "string" ? x.trim().slice(0, n) : "");
 const shuffle = (a) => {
   a = [...a];
@@ -95,6 +96,7 @@ function view(c) {
     i: a.i,
     name: a.name,
     bot: !!a.bot,
+    owner: a === owner(),
     score: a.score,
     awards: a.awards,
     online: online(a),
@@ -111,6 +113,7 @@ function view(c) {
     round,
     players,
     me: p?.i,
+    owner: !!p && p === owner(),
     paused: !!paused(),
     manual: s.pause,
     done: p && ready(p),
@@ -170,12 +173,18 @@ function award(p, x) {
 function tally() {
   const votes = s.players.filter((p) => p.input != null);
   for (const [i, d] of s.duel.entries()) {
-    d.count = votes.filter((p) => p.input === i).length;
+    const supporters = votes.filter((p) => p.input === i);
+    if (s.game) d.voters = supporters.map((p) => p.i);
+    d.count = supporters.length;
     d.points = d.count * 100 * s.round;
     const p = player(d.author);
-    if (d.count >= 3 && d.count === s.players.filter(eligible).length) {
+    if (
+      d.count >= (s.game ? 1 : 3) &&
+      d.count === s.players.filter((p) => eligible(p) && !p.skip).length
+    ) {
       award(p, s.game || !s.level ? "Единогласно" : "Разъебал");
-      d.points += 200;
+      d.bonus = 200;
+      d.points += d.bonus;
     }
     if (!s.game && d.count && d.text.split(/\s+/).length === 1)
       award(p, "Лаконичный гений");
@@ -379,8 +388,14 @@ io.on("connection", async (c) => {
   c.on("action", (x) => {
     if (!x || x.seq !== s.seq) return;
     if (!c.data.host) {
-      if (self(c)) submit(self(c), x.value);
-      return;
+      const p = self(c);
+      if (!p) return;
+      if (x.type === "submit") return submit(p, x.value);
+      if (
+        p !== owner() ||
+        !["start", "lobby", "pause", "skip"].includes(x.type)
+      )
+        return;
     }
     if (x.type === "lobby") {
       const { players, game, level, used, room, seq } = s;
