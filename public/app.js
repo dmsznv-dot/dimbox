@@ -60,7 +60,7 @@ function people(remove = false) {
     s.players
       .map(
         (p) =>
-          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${esc(faces[p.i])}</span>${name(p.i)} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.phase === "lobby" ? "" : " · " + p.score}</div>`,
+          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${esc(faces[p.i])}</span>${name(p.i)} ${p.bot ? '<small class="good">БОТ</small>' : ""} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.phase === "lobby" ? "" : " · " + p.score}</div>`,
       )
       .join("") +
     "</div>"
@@ -75,7 +75,7 @@ function lobby() {
   return `<div class="grid"><section class="box"><div class="row"><small>01　Выберите игру</small></div>
  <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "~ 30 мин" : "~ 15 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
  ${s.game ? '<p>Нарисуйте принты, придумайте слоганы и соберите футболку из чужих идей. Победителя выберет зал.</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор, мат и личные вопросы · 18+"][s.level] + "</p>"}
- <div class="sep"></div><h3>В игре · ${s.players.length}/8</h3>${people(true)}
+ <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
  <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код</p>
  ${link ? '<img alt="Вход в комнату" src="' + link.qr + '"><p>' + esc(link.url) + "</p>" : ""}

@@ -3,6 +3,7 @@ const fs = require("node:fs"),
   http = require("node:http");
 const { randomUUID: id } = require("node:crypto");
 const { draw } = require("./questions");
+const bots = require("./bots");
 const QR = require("qrcode");
 const port = Number(process.env.PORT || 3000),
   file = process.env.SAVE || ".room.json";
@@ -55,7 +56,7 @@ const fresh = () => ({
 });
 let s = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : fresh();
 const online = (p) =>
-  [...io.sockets.sockets.values()].some((c) => c.data.key === p.key);
+  p.bot || [...io.sockets.sockets.values()].some((c) => c.data.key === p.key);
 const active = () => !["lobby", "end"].includes(s.phase);
 const paused = () =>
   active() && (s.pause || s.players.some((p) => !online(p) && !p.skip));
@@ -93,6 +94,7 @@ function view(c) {
   const players = s.players.map((a) => ({
     i: a.i,
     name: a.name,
+    bot: !!a.bot,
     score: a.score,
     awards: a.awards,
     online: online(a),
@@ -340,7 +342,7 @@ io.on("connection", async (c) => {
       }),
     );
     c.emit("links", links);
-  } else if (s.players.some((p) => p.key === c.handshake.auth.key))
+  } else if (s.players.some((p) => !p.bot && p.key === c.handshake.auth.key))
     c.data.key = c.handshake.auth.key;
   if (self(c)) self(c).skip = false;
   c.on("disconnect", () => {
@@ -389,7 +391,8 @@ io.on("connection", async (c) => {
         used,
         room,
         seq: seq + 1,
-        players: players.map(({ i, key, name }) => ({
+        players: players.map(({ i, key, name, bot }) => ({
+          bot,
           i,
           key,
           name,
@@ -398,6 +401,20 @@ io.on("connection", async (c) => {
         })),
       };
     } else if (s.phase === "lobby") {
+      if (
+        x.type === "bot" &&
+        s.players.length < 8 &&
+        s.players.filter((p) => p.bot).length < 7
+      ) {
+        s.players.push({
+          name: bots.botName(s.players),
+          key: id(),
+          i: s.players.length,
+          bot: true,
+          score: 0,
+          awards: [],
+        });
+      }
       if (x.type === "game" && [0, 1].includes(x.value)) s.game = x.value;
       if (x.type === "level" && [0, 1, 2].includes(x.value)) s.level = x.value;
       if (x.type === "remove" && Number.isInteger(x.value) && player(x.value)) {
@@ -429,6 +446,14 @@ io.on("connection", async (c) => {
 });
 setInterval(() => {
   if (active() && !paused()) {
+    const seq = s.seq;
+    if (s.phase !== "result" && (s.phase !== "vote" || s.left <= 17)) {
+      for (const p of s.players) {
+        if (p.bot && !ready(p)) submit(p, bots.move(s, p));
+        if (s.seq !== seq) return;
+      }
+    }
+
     if (--s.left <= 0) {
       advance();
       broadcast();

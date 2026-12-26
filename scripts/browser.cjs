@@ -2,6 +2,7 @@ const { chromium } = require("playwright");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
+const solo = process.argv.includes("--solo");
 const temp = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "dimbox-"),
 );
@@ -24,7 +25,7 @@ const proc = spawn(process.execPath, ["server.js"], {
   try {
     const url = "http://127.0.0.1:3219/";
     const pages = await Promise.all(
-      [0, 1, 2, 3].map((i) =>
+      (solo ? [0, 1] : [0, 1, 2, 3]).map((i) =>
         b.newPage({
           viewport: i
             ? { width: 390, height: 844 }
@@ -53,6 +54,17 @@ const proc = spawn(process.execPath, ["server.js"], {
       await p.fill("#nick", ["Дима", "Аня", "Лёша"][i]);
       await p.click("form button");
     }
+    if (solo) {
+      await h.waitForFunction(() => s.players.length === 1);
+      for (let i = 1; i <= 3; i++) {
+        await h.getByText("+ Бот", { exact: true }).click();
+        await h.waitForFunction(
+          (n) => s.players.filter((p) => p.bot).length === n,
+          i,
+        );
+      }
+      await h.locator(".person button").last().click();
+    }
     await h.waitForFunction(() => s.players.length === 3);
     await h.screenshot({ path: temp + "/host.png" });
     for (const game of [0, 1]) {
@@ -65,8 +77,17 @@ const proc = spawn(process.execPath, ["server.js"], {
         console.log(phase, seq);
         if (phase === "end") break;
         for (const p of ps) await p.waitForFunction((i) => s.seq === i, seq);
-        if (phase === "result") await h.evaluate(() => act("next"));
-        else
+        if (phase === "result") {
+          if (solo)
+            assert.ok(
+              await h.evaluate(
+                () =>
+                  s.duel.some((d) => d.count > 0) &&
+                  s.duel.every((d) => d.text !== "…"),
+              ),
+            );
+          else await h.evaluate(() => act("next"));
+        } else
           for (const [i, p] of ps.entries()) {
             if (await p.evaluate((n) => s.done || s.seq !== n, seq)) continue;
             if (phase === "write" || phase === "lines") {
@@ -97,8 +118,13 @@ const proc = spawn(process.execPath, ["server.js"], {
               await p.click(".primary");
             } else if (phase === "make") await p.click(".primary");
           }
-        await h.waitForFunction((i) => s.seq !== i, seq);
+        await h.waitForFunction((i) => s.seq !== i, seq, { timeout: 8500 });
       }
+      if (solo)
+        assert.equal(
+          await h.evaluate(() => s.players.filter((p) => p.bot).length),
+          2,
+        );
       if (game) {
         for (const [i, a] of (await ps[0].locator(".gallery button").all())
           .slice(0, 2)
