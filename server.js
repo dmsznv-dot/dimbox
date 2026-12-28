@@ -19,6 +19,9 @@ const server = http.createServer((req, res) => {
   const path = req.url.split("?")[0];
   const type = {
     "/": "text/html",
+    "/show.js": "text/javascript",
+    "/music.js": "text/javascript",
+    "/show.css": "text/css",
     "/app.js": "text/javascript",
     "/style.css": "text/css",
   }[path];
@@ -98,6 +101,8 @@ function view(c) {
     bot: !!a.bot,
     owner: a === owner(),
     score: a.score,
+    avatar: host || a === p ? a.avatar : undefined,
+    outfit: host ? a.outfit : undefined,
     awards: a.awards,
     online: online(a),
     ready: ready(a),
@@ -149,6 +154,10 @@ function phase(name, seconds) {
 function round() {
   s.round++;
   s.index = 0;
+  phase("intro", 4);
+}
+function beginRound() {
+  if (s.game && s.round === 3) return vote();
   const n = s.players.length;
   if (s.game) return phase("paint", 150);
   s.total = s.round === 3 ? 1 : n;
@@ -195,6 +204,7 @@ function tally() {
   const win = top[0];
   s.winner = top.length === 1 || s.game ? s.duel.indexOf(win) : -1;
   if (s.game) {
+    player(win.author).outfit = win.shirt;
     s.champ = { author: win.author, shirt: win.shirt };
     if (s.round === 3) award(player(win.author), "Дом моды");
   } else if (max) s.best.push({ ...win, q: s.question });
@@ -214,6 +224,13 @@ function deal() {
 function advance() {
   const ps = s.players;
   switch (s.phase) {
+    case "intro":
+      return beginRound();
+    case "scores":
+      return round();
+    case "drum":
+      return phase("end", 0);
+
     case "write":
       s.entries = s.questions.map((_, i) =>
         ps
@@ -263,9 +280,9 @@ function advance() {
         const [a, b] = s.champs;
         s.champ = a;
         s.queue = [b];
-        return vote();
+        return phase("intro", 4);
       }
-      if (s.round < 3) return round();
+      if (s.round < 3) return phase("scores", 5);
       if (s.game)
         s.gallery = [
           s.champ,
@@ -276,7 +293,7 @@ function advance() {
           ),
         ];
       s.best.sort((a, b) => b.count - a.count);
-      return phase("end", 0);
+      return phase("drum", 4);
   }
 }
 function shirt(p, x) {
@@ -390,6 +407,18 @@ io.on("connection", async (c) => {
     if (!c.data.host) {
       const p = self(c);
       if (!p) return;
+      if (x.type === "avatar" && s.phase === "lobby") {
+        if (
+          x.value === null ||
+          (typeof x.value === "string" &&
+            x.value.length < 60000 &&
+            /^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/=]+$/.test(x.value))
+        ) {
+          p.avatar = x.value;
+          broadcast();
+        }
+        return;
+      }
       if (x.type === "submit") return submit(p, x.value);
       if (
         p !== owner() ||
@@ -406,7 +435,8 @@ io.on("connection", async (c) => {
         used,
         room,
         seq: seq + 1,
-        players: players.map(({ i, key, name, bot }) => ({
+        players: players.map(({ i, key, name, bot, avatar }) => ({
+          avatar,
           bot,
           i,
           key,
@@ -462,7 +492,10 @@ io.on("connection", async (c) => {
 setInterval(() => {
   if (active() && !paused()) {
     const seq = s.seq;
-    if (s.phase !== "result" && (s.phase !== "vote" || s.left <= 17)) {
+    if (
+      ["vote", "paint", "write", "lines", "make"].includes(s.phase) &&
+      (s.phase !== "vote" || s.left <= 17)
+    ) {
       for (const p of s.players) {
         if (p.bot && !ready(p)) submit(p, bots.move(s, p));
         if (s.seq !== seq) return;

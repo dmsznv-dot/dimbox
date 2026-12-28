@@ -28,7 +28,7 @@ let s,
   draft = [],
   model,
   pen = "#171421";
-if (!host) document.body.className = "phone";
+document.body.className = host ? "tv" : "phone";
 function act(type, value) {
   socket.emit("action", { seq: s.seq, type, value });
 }
@@ -60,7 +60,7 @@ function people(remove = false) {
     s.players
       .map(
         (p) =>
-          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${esc(faces[p.i])}</span>${name(p.i)} ${p.owner ? '<small class="good">Хозяин</small>' : ""} ${p.bot ? '<small class="good">БОТ</small>' : ""} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.phase === "lobby" ? "" : " · " + p.score}</div>`,
+          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${p.avatar ? '<img alt="" src="' + p.avatar + '">' : esc(faces[p.i])}</span>${name(p.i)} ${p.owner ? '<small class="good">Хозяин</small>' : ""} ${p.bot ? '<small class="good">БОТ</small>' : ""} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.phase === "lobby" ? "" : " · " + p.score}</div>`,
       )
       .join("") +
     "</div>"
@@ -232,13 +232,7 @@ function battle() {
 }
 function finish() {
   const ranked = [...s.players].sort((a, b) => b.score - a.score);
-  const winners = s.game
-    ? [s.gallery[0].author]
-    : ranked.filter((p) => p.score === ranked[0].score).map((p) => p.i);
   return (
-    '<span class="tag">Победа</span><h1>' +
-    winners.map(name).join(" и ") +
-    "</h1>" +
     ranked
       .map(
         (p) =>
@@ -304,7 +298,8 @@ function render() {
               s.players.length < 3 || s.players.some((p) => !p.online),
             )
           : "");
-  else if (s.phase === "end") html = finish();
+  else if (["intro", "scores", "drum"].includes(s.phase)) html = interlude();
+  else if (s.phase === "end") html = awardsShow() + finish();
   else if (["vote", "result"].includes(s.phase)) html = battle();
   else if (host || s.done) html = waiting();
   else if (s.phase === "paint") html = paint();
@@ -314,7 +309,25 @@ function render() {
     "drawing",
     !host && s.phase === "paint" && !s.done,
   );
+  if (s.phase !== "lobby" && $("camera")) $("camera").close();
+  if (!host && s.phase === "result") {
+    const earned = s.duel.reduce(
+      (n, d) => n + (d.author === s.me ? d.points : 0),
+      0,
+    );
+    if (earned)
+      html =
+        '<div class="payout">+' +
+        earned +
+        " очков　·　Всего " +
+        s.players[s.me].score +
+        "</div>" +
+        html;
+  }
+  if (host) html = telecast(html);
+  else if (s.phase === "lobby") html += photoControls();
   $("stage").innerHTML = html;
+  mountShow();
   if ($("pad")) setupPad();
   if (!host && !s.done && ["paint", "write", "lines", "make"].includes(s.phase))
     restoreDraft();
@@ -343,6 +356,14 @@ function update() {
             "document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()",
           )
         : "");
+  if (host) {
+    $("tools").insertAdjacentHTML(
+      "afterbegin",
+      button("", "sound.toggle()", "audioSwitch"),
+    );
+    sound.sync(s);
+  }
+  document.body.classList.toggle("freeze", !!s.paused);
   $("veil").hidden = !s.paused;
   if (s.paused)
     $("veil").innerHTML =
@@ -396,8 +417,11 @@ socket.on("links", (v) => {
 });
 socket.on("tick", (t) => {
   if ($("clock")) $("clock").textContent = t;
+  if (host) sound.tick(t);
+  updateMeter(t);
 });
 socket.on("disconnect", () => {
+  if (host) sound.stop();
   $("veil").hidden = false;
   $("veil").innerHTML = "<h2>Восстанавливаем связь…</h2>";
 });
