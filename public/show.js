@@ -53,7 +53,7 @@ function contestant(p, champ = false) {
  <div class="puppet"><div class="arm left"></div><div class="arm right"></div>
  ${p.outfit ? `<canvas class="worn" data-player="${p.i}"></canvas>` : '<div class="jersey">✦</div>'}
  <div class="monitor">${p.avatar ? '<img alt="" src="' + p.avatar + '">' : "<span>" + esc(faces[p.i]) + "</span>"}</div></div>
- <div class="desk"><div>${p.ready && s.phase !== "vote" ? '<span class="readyLamp">✓ </span>' : ""}${name(p.i)}</div><b data-total="${p.score}" data-add="${gain}">${s.phase === "lobby" ? (p.bot ? "БОТ" : p.owner ? "ХОЗЯИН" : "В ИГРЕ") : p.score - gain}</b></div>
+ <div class="desk"><div><span class="readyLamp" ${p.ready ? "" : "hidden"}>✓ </span>${name(p.i)}</div><b data-total="${p.score}" data-add="${gain}">${s.phase === "lobby" ? (p.bot ? "БОТ" : p.owner ? "ХОЗЯИН" : "В ИГРЕ") : p.score - gain}</b></div>
  ${gain ? "<em>+" + gain + "</em>" : ""}</div>`;
 }
 function cast(list = s.players, champ = false) {
@@ -111,6 +111,14 @@ function interlude() {
  ${finalists.map((p, i) => `<div class="rank" style="--team:${colors[p.i]};--row:${i}"><strong>${i + 1}　${name(p.i)}</strong><b>${p.score}</b></div>`).join("")}
  ${s.phase === "drum" ? '<div class="roll">●　●　●</div>' : ""}</section>`;
 }
+function readyText() {
+  return (
+    "Готовы　" +
+    s.players.filter((p) => p.ready).length +
+    " / " +
+    s.players.length
+  );
+}
 function telecast(html) {
   const phase = s.phase;
   document.body.dataset.scene = phase;
@@ -126,12 +134,13 @@ function telecast(html) {
     let [heading, detail] = cues[phase];
     if (phase === "write" && s.round === 3)
       detail = "Один ответ. Рассмеши всех!";
-    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : "Раунд " + s.round}</small><h1>${heading}</h1><p>${detail}</p><strong>Готовы　${s.players.filter((p) => p.ready).length} / ${s.players.length}</strong></section>`;
+    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : "Раунд " + s.round}</small><h1>${heading}</h1><p>${detail}</p><strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
   return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) ? "" : cast()}`;
 }
 function updateMeter(t) {
+  $("clock")?.classList.toggle("urgent", t <= 5 && lengths[s.phase] >= 20);
   if (!$("progress")) return;
   $("progress").style.width =
     Math.min(

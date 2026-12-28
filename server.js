@@ -105,7 +105,7 @@ function view(c) {
     outfit: host ? a.outfit : undefined,
     awards: a.awards,
     online: online(a),
-    ready: ready(a),
+    ready: phase !== "vote" && ready(a),
   }));
   const v = {
     host,
@@ -135,7 +135,19 @@ function view(c) {
       ),
       winner: phase === "result" ? s.winner : null,
     });
-    if (p) v.mine = s.duel.map((d) => d.author === p.i);
+    if (p) {
+      v.mine = s.duel.map((d) => d.author === p.i);
+      v.choice = phase === "vote" ? p.input : p.lastVote;
+    }
+    if (host && phase === "vote") {
+      const voters = s.players.filter(
+        (a) => eligible(a) && (!a.skip || a.input != null),
+      );
+      v.ballots = {
+        cast: voters.filter((a) => a.input != null).length,
+        total: voters.length,
+      };
+    }
   }
   if (phase === "end") Object.assign(v, { gallery, best: s.best });
   return v;
@@ -180,6 +192,7 @@ function award(p, x) {
   if (!p.awards.includes(x)) p.awards.push(x);
 }
 function tally() {
+  for (const p of s.players) p.lastVote = p.input;
   const votes = s.players.filter((p) => p.input != null);
   for (const [i, d] of s.duel.entries()) {
     const supporters = votes.filter((p) => p.input === i);

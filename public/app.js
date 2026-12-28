@@ -139,12 +139,16 @@ function fields() {
     title() +
     "<h2>" +
     prompts[s.phase] +
-    '</h2><form onsubmit="submitText(event)">' +
+    '</h2><form class="writing" onsubmit="submitText(event)">' +
+    (s.tasks
+      ? ""
+      : '<p class="muted">Хватит одного. Можно придумать до шести.</p>') +
     tasks
       .map(
         (q, i) =>
-          "<label>" +
+          '<label class="prompt">' +
           esc(q) +
+          '<span class="remaining"></span>' +
           '<input autocomplete="off" name="answer" ' +
           (s.tasks || !i ? "required" : "") +
           ' maxlength="' +
@@ -160,7 +164,13 @@ function fields() {
 function submitText(e) {
   e.preventDefault();
   const a = new FormData(e.target).getAll("answer").map((x) => x.trim());
-  if (s.tasks && a.some((x) => !x)) return;
+  const empty = a.findIndex((x) => !x);
+  if (empty >= 0 && (s.tasks || empty === 0)) {
+    const input = e.target.querySelectorAll("input")[empty];
+    input.setCustomValidity("Напиши хотя бы одно слово");
+    input.reportValidity();
+    return;
+  }
   send(a.filter(Boolean));
 }
 function runway() {
@@ -192,7 +202,7 @@ function battle() {
           ? "Ничья · чемпион остаётся"
           : "Результаты"
       : host
-        ? "Голосуйте на телефонах"
+        ? '<span id="ballots">' + ballotText() + "</span>"
         : s.done
           ? s.mine.some(Boolean) && !(s.round === 3 && !s.game)
             ? "Твоя дуэль · ждём голосов"
@@ -216,11 +226,15 @@ function battle() {
               d.count +
               " · +" +
               d.points +
+              (d.bonus ? " (бонус +" + d.bonus + ")" : "") +
               "</small>"
             : s.mine?.[i]
               ? "<small>Твоя работа</small>"
               : "");
-        const cls = "answer " + (s.winner === i ? "won" : "");
+        const cls =
+          "answer " +
+          (s.winner === i ? "won" : "") +
+          (s.choice === i ? " picked" : "");
         return host || block || s.mine?.[i]
           ? '<div class="' + cls + '">' + body + "</div>"
           : button(body, "send(" + i + ")", cls);
@@ -332,6 +346,7 @@ function render() {
   if (!host && !s.done && ["paint", "write", "lines", "make"].includes(s.phase))
     restoreDraft();
   if ($("preview")) preview();
+  syncWriting();
   if (s.game)
     (s.phase === "end" ? s.gallery : s.duel)?.forEach((d, i) =>
       drawShirt($("shirt" + i), d.shirt),
@@ -382,6 +397,19 @@ function update() {
           button("В лобби", "if(confirm('Завершить партию?'))act('lobby')")
         : "");
   const key = [s.room, s.phase, s.seq, s.me, s.done].join("/");
+  if (playing) updateMeter(s.left);
+  if (key === last && host && s.phase !== "lobby") {
+    if ($("ballots")) $("ballots").textContent = ballotText();
+    if ($("readyTotal")) {
+      $("readyTotal").textContent = readyText();
+      document.querySelectorAll(".contestant").forEach((el, i) => {
+        const ready = s.players[i].ready;
+        el.classList.toggle("lockedIn", ready);
+        el.querySelector(".readyLamp").hidden = !ready;
+      });
+    }
+    return;
+  }
   if (key !== last || host || s.phase === "lobby") {
     if (key !== last) {
       if (s.done || s.phase === "end" || s.phase === "lobby")
@@ -662,7 +690,11 @@ function restoreDraft() {
   } catch {}
 }
 document.addEventListener("input", (e) => {
-  if (e.target.name === "answer") persistDraft();
+  if (e.target.name === "answer") {
+    e.target.setCustomValidity("");
+    syncWriting();
+    persistDraft();
+  }
 });
 document.addEventListener("click", () => {
   if ($("pad") || $("preview")) persistDraft();
@@ -771,4 +803,26 @@ function fabricShape(c, color) {
   c.restore();
   c.stroke(path);
   c.restore();
+}
+
+function syncWriting() {
+  const inputs = [...document.querySelectorAll(".writing input")];
+  let last = -1;
+  inputs.forEach((input, i) => {
+    if (input.value.trim()) last = i;
+    else if (input === document.activeElement) last = Math.max(last, i - 1);
+  });
+  inputs.forEach((input, i) => {
+    const label = input.parentElement;
+    label.hidden = s.phase === "lines" && i > last + 1;
+    const left = input.maxLength - input.value.length;
+    const counter = label.querySelector(".remaining");
+    counter.textContent =
+      left <= 15 ? left + " из " + input.maxLength + " осталось" : "";
+    counter.classList.toggle("limit", left === 0);
+  });
+}
+function ballotText() {
+  const { cast, total } = s.ballots;
+  return total ? "Голоса · " + cast + " из " + total : "Нет доступных голосов";
 }

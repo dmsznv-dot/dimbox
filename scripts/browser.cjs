@@ -163,7 +163,26 @@ const proc = spawn(process.execPath, ["server.js"], {
         for (const p of ps) await p.waitForFunction((i) => s.seq === i, seq);
         if (phase === "vote")
           assert.ok(await h.evaluate(() => s.duel.every((d) => !d.voters)));
+        if (phase === "vote") {
+          assert.ok(
+            await h.evaluate(
+              () =>
+                s.choice === undefined &&
+                s.players.every((p) => !p.ready) &&
+                !!document.getElementById("ballots"),
+            ),
+          );
+        }
         if (phase === "result") {
+          if (!solo) {
+            const picks = await Promise.all(
+              ps.map((p) => p.locator(".picked").count()),
+            );
+            assert.equal(
+              picks.reduce((a, b) => a + b),
+              await h.evaluate(() => s.duel.reduce((n, d) => n + d.count, 0)),
+            );
+          }
           if (game) {
             await h.waitForSelector(".votes span");
             await h.waitForSelector("canvas.worn");
@@ -210,6 +229,17 @@ const proc = spawn(process.execPath, ["server.js"], {
                   "Черновик",
                 );
                 reloaded = true;
+              }
+              if (phase === "lines") {
+                const labels = p.locator(".prompt:visible");
+                await p.locator("input").first().fill("Тест");
+                assert.equal(await labels.count(), 2);
+                await p
+                  .locator("input")
+                  .nth(1)
+                  .fill("Очень длинная строка для проверки счётчика");
+                assert.equal(await labels.count(), 3);
+                assert.ok(await p.locator(".remaining").nth(1).textContent());
               }
               for (const input of await p.locator("input[required]").all())
                 await input.fill(

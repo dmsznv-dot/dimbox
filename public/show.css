@@ -798,3 +798,46 @@
       0 10px 60px #ff5cfb77;
   }
 }
+.phone .answer.picked {
+  position: relative;
+  padding-top: 40px;
+  box-shadow: inset 0 0 0 4px var(--paper);
+}
+.picked::before {
+  content: "✓ Твой голос";
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 800 14px system-ui;
+}
+.phone .remaining {
+  font-size: 13px;
+  color: var(--lime);
+  float: right;
+  line-height: 1.75;
+}
+.phone .remaining.limit {
+  color: var(--pink);
+}
+.phone .prompt[hidden] {
+  display: none;
+}
+.phone:has(.writing, .answers) header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--ink);
+}
+.phone .writing input {
+  scroll-margin: 100px 0 32px;
+}
+#clock.urgent {
+  background: #ff997e;
+  color: #211733;
+}
