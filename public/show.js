@@ -18,6 +18,95 @@ const lengths = {
   vote: 20,
   result: 6,
 };
+const banter = {
+  lobby: [
+    "Кто сегодня в игре?",
+    "Придумай прозвище и залетай!",
+    "Микрофон включён. Где звёзды?",
+  ],
+  write: [
+    "Два ответа. Один шанс рассмешить зал.",
+    "Шути так, будто чат не сохраняется!",
+    "Первый ответ — в голову. Второй — в историю!",
+  ],
+  paint: [
+    "Рисуй пальцем. Остальное спишем на стиль!",
+    "Криво? Скажи, что так задумано.",
+    "Где тут будущий шедевр?",
+    "Смелее! Ластик на твоей стороне.",
+  ],
+  lines: [
+    "До шести слоганов. Хватит и одного!",
+    "Напиши то, что не скажешь начальнику.",
+    "А теперь подпишем этот хаос!",
+  ],
+  make: [
+    "Чужие идеи. Твоя коллекция!",
+    "Рисунок плюс слоган. Решай!",
+    "Что из этого ты бы надел?",
+  ],
+  scores: [
+    "Кто вырвался вперёд?",
+    "Сверим счёт перед следующим раундом!",
+    "Смотрим, кто тут звезда!",
+  ],
+  drum: [
+    "И побеждает…",
+    "Слава достаётся…",
+    "А вот и звезда вечера…",
+    "Готовы? Встречайте…",
+  ],
+  intro: [
+    "Собираем первую коллекцию!",
+    "Ещё один шанс покорить зал!",
+    "Два чемпиона. Одна корона!",
+  ],
+};
+function lineFor(v) {
+  const pool = banter[v.phase];
+  if (v.phase === "intro")
+    return v.game
+      ? pool[v.round - 1]
+      : [
+          "Сто очков за голос!",
+          "Теперь за голос вдвое больше!",
+          "Один вопрос. Триста очков за голос!",
+        ][v.round - 1];
+  if (v.phase === "write" && v.round === 3) return "Один ответ. Рассмеши всех!";
+  if (!pool) return "";
+  return pool[(v.seq + v.round * 2 || v.seq) % pool.length];
+}
+function delivery(v) {
+  let time = 0.12;
+  return lineFor(v)
+    .split(/ +/)
+    .filter(Boolean)
+    .map((word, i) => {
+      const start = time,
+        d = 0.115 + 0.027 * Math.min(9, word.length);
+      time += d + (/[.!?…]$/.test(word) ? 0.15 : 0.045);
+      return { word, start, d, i };
+    });
+}
+function subtitleWords() {
+  return delivery(s)
+    .map(
+      ({ word, start }) =>
+        `<span class="spoken" style="animation-delay:${start}s">${esc(word)}</span>`,
+    )
+    .join(" ");
+}
+function expression() {
+  if (s.phase === "drum")
+    return '<g fill="#a8fefa" stroke="none"><circle cx="92" cy="99" r="13"/><circle cx="147" cy="99" r="13"/></g><ellipse class="mouth" cx="120" cy="133" rx="9" ry="12" fill="#ffb5d3" stroke="none"/>';
+  if (["paint", "lines", "lobby"].includes(s.phase))
+    return '<path d="M75 100 Q87 86 100 100" fill="none" stroke="#c6ff74" stroke-width="8"/><rect x="139" y="86" width="17" height="28" rx="8" fill="#c6ff74" stroke="none"/>';
+  if (s.phase === "scores" || s.round === 3)
+    return '<path fill="#ffe664" stroke="none" d="M90 76L97 91 113 94 100 106 103 122 90 114 75 122 79 105 67 94 83 91Z M149 76L156 91 172 94 159 106 162 122 149 114 134 122 138 105 126 94 142 91Z"/>';
+  if (s.phase === "make")
+    return '<path fill="#fe92d9" stroke="#fe92d9" d="M70 90H170L161 111H137L120 95 102 111H81Z"/>';
+  return "";
+}
 function presenter() {
   return `<svg class="mc" viewBox="0 0 300 325" aria-hidden="true" stroke="#181329" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
 <ellipse cx="145" cy="307" rx="98" ry="12" fill="#17103566" stroke="none"/>
@@ -33,8 +122,8 @@ function presenter() {
 <rect x="46" y="55" width="147" height="101" rx="33" fill="#211935"/>
 <path d="M65 85Q71 69 96 69" stroke="#594d79" fill="none"/>
 <circle cx="210" cy="82" r="8" fill="#ff725b"/><path d="M207 112H214 M207 123H214 M207 134H214" stroke-width="4"/>
-<g class="blink" fill="#c6ff74" stroke="none"><rect x="84" y="87" width="15" height="28" rx="8"/><rect x="141" y="87" width="15" height="28" rx="8"/></g>
-<path class="mouth" d="M101 125Q120 151 139 125Z" fill="#fc8ba4" stroke="#fc8ba4" stroke-width="4"/></g></svg>`;
+${expression() || '<g class="blink" fill="#c6ff74" stroke="none"><rect x="84" y="87" width="15" height="28" rx="8"/><rect x="141" y="87" width="15" height="28" rx="8"/></g>'}
+${s.phase === "drum" ? "" : '<path class="mouth" d="M101 125Q120 151 139 125Z" fill="#fc8ba4" stroke="#fc8ba4" stroke-width="4"/>'}</g></svg>`;
 }
 function winnerIds() {
   const max = Math.max(...s.players.map((p) => p.score));
@@ -51,7 +140,7 @@ function contestant(p, champ = false) {
     champ || (s.phase === "result" && s.duel[s.winner]?.author === p.i);
   return `<div class="contestant ${win ? "cheer" : p.ready && s.phase !== "lobby" ? "lockedIn" : ""}" style="--team:${colors[p.i]};--lag:-${p.i * 0.31}s">
  <div class="puppet"><div class="arm left"></div><div class="arm right"></div>
- ${p.outfit ? `<canvas class="worn" data-player="${p.i}"></canvas>` : '<div class="jersey">✦</div>'}
+ ${p.outfit && !champ ? `<canvas class="worn" data-player="${p.i}"></canvas>` : '<div class="jersey">✦</div>'}
  <div class="monitor">${p.avatar ? '<img alt="" src="' + p.avatar + '">' : "<span>" + esc(faces[p.i]) + "</span>"}</div></div>
  <div class="desk"><div><span class="readyLamp" ${p.ready ? "" : "hidden"}>✓ </span>${name(p.i)}</div><b data-total="${p.score}" data-add="${gain}">${s.phase === "lobby" ? (p.bot ? "БОТ" : p.owner ? "ХОЗЯИН" : "В ИГРЕ") : p.score - gain}</b></div>
  ${gain ? "<em>+" + gain + "</em>" : ""}</div>`;
@@ -78,14 +167,20 @@ function confetti() {
 }
 function awardsShow() {
   const champions = winnerIds();
-  return `<section class="ceremony">${confetti()}<small>★　${champions.length > 1 ? "Делят победу" : "Победитель"}　★</small><h1>${champions.map(name).join(" и ")}</h1>${
+  const designs =
+    s.game && host ? s.gallery.filter((d) => d.author === champions[0]) : [];
+  const wing = (i) =>
+    designs[i]
+      ? `<aside class="wing"><canvas class="exhibit" data-exhibit="${designs[i].id}"></canvas><small>${i === 0 ? "Чемпион" : designs[i].wins ? "Побед · " + designs[i].wins : "Из коллекции"}</small></aside>`
+      : "";
+  return `<section class="ceremony">${confetti()}<small>★　${champions.length > 1 ? "Делят победу" : "Победитель"}　★</small><h1>${champions.map(name).join(" и ")}</h1><div class="exhibition">${wing(0)}${
     host
       ? cast(
           champions.map((i) => s.players[i]),
           true,
         )
       : ""
-  }</section>`;
+  }${wing(1)}</div></section>`;
 }
 function interlude() {
   const info = s.game
@@ -107,7 +202,7 @@ function interlude() {
     s.phase === "scores"
       ? [...s.players].sort((a, b) => b.score - a.score)
       : [];
-  return `<section class="announce"><small>${games[s.game]}　•　DIMBOX</small><h1>${title}</h1><p>${subtitle}</p>
+  return `<section class="announce"><small>${games[s.game]}　•　DIMBOX</small><h1>${s.phase === "drum" ? subtitleWords() : title}</h1><p>${s.phase === "drum" ? "" : host ? subtitleWords() : subtitle}</p>
  ${finalists.map((p, i) => `<div class="rank" style="--team:${colors[p.i]};--row:${i}"><strong>${i + 1}　${name(p.i)}</strong><b>${p.score}</b></div>`).join("")}
  ${s.phase === "drum" ? '<div class="roll">●　●　●</div>' : ""}</section>`;
 }
@@ -126,33 +221,49 @@ function telecast(html) {
     return (
       '<div class="marquee">' +
       presenter() +
-      "<div><small>Ведущий · Бип</small><h2>Кто сегодня в игре?</h2></div></div>" +
-      html
+      "<div><small>Ведущий · Бип</small><h2>" +
+      subtitleWords() +
+      "</h2></div></div>" +
+      html +
+      '<footer class="musicCredits">Музыка · Kevin MacLeod (incompetech.com) · Carnivale Intrigue, Lagoa v1, Leblon, Suvaco do Cristo · <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Сведение и перекодирование для DIMBOX</footer>'
     );
   if (phase === "end") return html;
   if (cues[phase] && !["intro", "drum", "scores"].includes(phase)) {
     let [heading, detail] = cues[phase];
     if (phase === "write" && s.round === 3)
       detail = "Один ответ. Рассмеши всех!";
-    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : "Раунд " + s.round}</small><h1>${heading}</h1><p>${detail}</p><strong id="readyTotal">${readyText()}</strong></section>`;
+    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : "Раунд " + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
-  return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) ? "" : cast()}`;
+  return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (scene && s.game) ? "" : cast()}`;
 }
 function updateMeter(t) {
   $("clock")?.classList.toggle("urgent", t <= 5 && lengths[s.phase] >= 20);
   if (!$("progress")) return;
   $("progress").style.width =
-    Math.min(
-      100,
-      (t * 100) /
-        (s.phase === "write" && s.round === 3 ? 50 : lengths[s.phase]),
-    ) + "%";
+    Math.min(100, (t * 100) / (s.duration || lengths[s.phase])) + "%";
   $("progress").classList.toggle("urgent", t <= 5 && lengths[s.phase] >= 20);
 }
 function mountShow() {
   if (!host) return;
   updateMeter(s.left);
+  document.querySelectorAll(".exhibit").forEach((el) => {
+    const d = s.gallery.find((x) => String(x.id) === el.dataset.exhibit);
+    if (d) drawShirt(el, d.shirt);
+  });
+  document.querySelectorAll(".mouth").forEach((el) => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const { start, d } of delivery(s))
+      el.animate(
+        [
+          { transform: "scaleY(.28)" },
+          { transform: "scaleY(1.3)" },
+          { transform: "scaleY(.3)" },
+        ],
+        { delay: start * 1000, duration: d * 1000 },
+      );
+  });
+
   document
     .querySelectorAll(".worn")
     .forEach((el) => drawShirt(el, s.players[el.dataset.player].outfit));
@@ -175,7 +286,14 @@ function mountShow() {
 }
 function photoControls() {
   const a = s.players[s.me].avatar;
-  return `<div class="profile"><div class="monitor">${a ? '<img alt="Аватар" src="' + a + '">' : esc(faces[s.me])}</div><div>${button(a ? "Изменить фото" : "Сделать аватар", "openCamera()")}${a ? button("Убрать", "act('avatar',null)") : ""}</div></div>`;
+  return `<div class="profile"><div class="monitor">${a ? '<img alt="Аватар" src="' + a + '">' : esc(faces[s.me])}</div><div>${button(a ? "Изменить фото" : "Сделать аватар", "openCamera()") + button("Прозвище", "renamePlayer()")}${a ? button("Убрать", "act('avatar',null)") : ""}</div></div>`;
+}
+function renamePlayer() {
+  const nickname = prompt(
+    "Как тебя представить? До 16 символов",
+    s.players[s.me].name,
+  );
+  if (nickname !== null) act("alias", nickname);
 }
 let portrait;
 function openCamera() {
@@ -185,7 +303,7 @@ function openCamera() {
     `<dialog id="camera"><h2>Твоё лицо в эфире</h2>
  <canvas id="portrait" width="192" height="192"></canvas>
  <div class="actions"><label>Камера<input type="file" accept="image/*" capture="user" onchange="loadPortrait(this)"></label><label>Галерея<input type="file" accept="image/*" onchange="loadPortrait(this)"></label></div>
- <div class="filters">${["Оригинал", "Комикс", "Неон", "Ретро", "Пиксели"].map((n, i) => button(n, "applyFilter(" + i + ")")).join("")}</div>
+ <div class="filters">${["Оригинал", "Зеркало ←", "Зеркало →", "Вихрь", "Лупа", "Волна", "Песочные часы"].map((n, i) => button(n, "applyFilter(" + i + ")")).join("")}</div>
  <p id="photoHint">На компьютер уйдёт только миниатюра. Она появится на общем экране и сохранится в комнате.</p>
  <div class="actions"><button onclick="$('camera').close()">Отмена</button><button class="on" id="acceptPhoto" disabled onclick="act('avatar',$('portrait').toDataURL('image/jpeg',.84));$('camera').close()">Применить</button></div></dialog>`,
   );
@@ -225,31 +343,33 @@ function applyFilter(i) {
   const w = img.naturalWidth,
     h = img.naturalHeight,
     n = Math.min(w, h);
-  const size = i === 4 ? 24 : 192;
-  c.imageSmoothingEnabled = true;
-  c.drawImage(img, (w - n) / 2, (h - n) / 2, n, n, 0, 0, size, size);
-  if (i === 4) {
-    c.imageSmoothingEnabled = false;
-    c.drawImage(canvas, 0, 0, size, size, 0, 0, 192, 192);
-  }
-  const pixels = c.getImageData(0, 0, 192, 192),
-    a = pixels.data;
-  for (let j = 0; j < a.length; j += 4) {
-    const y = 0.3 * a[j] + 0.59 * a[j + 1] + 0.11 * a[j + 2];
-    if (i === 1)
-      for (let k = 0; k < 3; k++)
-        a[j + k] = Math.round((a[j + k] * 1.35 - 45) / 65) * 65;
-    if (i === 2) {
-      a[j] = y * 1.35;
-      a[j + 1] = Math.max(0, y * 2 - 195);
-      a[j + 2] = 110 + y * 0.7;
+  c.drawImage(img, (w - n) / 2, (h - n) / 2, n, n, 0, 0, 192, 192);
+  const pixels = c.getImageData(0, 0, 192, 192);
+  const raw = new Uint32Array(pixels.data.slice().buffer),
+    out = new Uint32Array(pixels.data.buffer);
+  const clamp = (n) => Math.min(191, Math.max(0, Math.round(n)));
+  for (let y = 0; y < 192; y++)
+    for (let x = 0; x < 192; x++) {
+      let dx = x - 95.5,
+        dy = y - 95.5,
+        r = Math.min(1, Math.hypot(dx, dy) / 96);
+      if (i === 1) dx = -Math.abs(dx);
+      if (i === 2) dx = Math.abs(dx);
+      if (i === 3) {
+        const a = 2.8 * (1 - r) ** 1.5;
+        [dx, dy] = [
+          dx * Math.cos(a) - dy * Math.sin(a),
+          dy * Math.cos(a) + dx * Math.sin(a),
+        ];
+      }
+      if (i === 4) {
+        dx *= 0.3 + 0.7 * r * r;
+        dy *= 0.3 + 0.7 * r * r;
+      }
+      if (i === 5) dx += Math.sin(y / 12) * 16 * (1 - Math.abs(dx) / 96);
+      if (i === 6) dx *= 1 + 0.95 * Math.cos(dy / 40) * (1 - Math.abs(dx) / 96);
+      out[y * 192 + x] = raw[clamp(dy + 95.5) * 192 + clamp(dx + 95.5)];
     }
-    if (i === 3) {
-      a[j] = y * 1.1 + 18;
-      a[j + 1] = y;
-      a[j + 2] = y * 0.76 + 15;
-    }
-  }
   c.putImageData(pixels, 0, 0);
   document
     .querySelectorAll(".filters button")

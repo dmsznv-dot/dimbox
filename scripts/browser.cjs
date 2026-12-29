@@ -2,6 +2,7 @@ const { chromium } = require("playwright");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
+const large = process.argv.includes("--large");
 const solo = process.argv.includes("--solo");
 const temp = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "dimbox-"),
@@ -10,7 +11,7 @@ console.log(temp);
 const proc = spawn(process.execPath, ["server.js"], {
   env: {
     ...process.env,
-    PORT: "3219",
+    PORT: large ? "3220" : "3219",
     BIND: "127.0.0.1",
     SAVE: temp + "/state.json",
   },
@@ -24,7 +25,7 @@ const proc = spawn(process.execPath, ["server.js"], {
   });
   const b = await chromium.launch({ channel: "chrome" });
   try {
-    const url = "http://127.0.0.1:3219/";
+    const url = large ? "http://127.0.0.1:3220/" : "http://127.0.0.1:3219/";
     const pages = await Promise.all(
       (solo ? [0, 1] : [0, 1, 2, 3]).map((i) =>
         b.newPage({
@@ -93,6 +94,22 @@ const proc = spawn(process.execPath, ["server.js"], {
       document.querySelector(".audioSwitch").textContent.includes("вкл."),
     );
     await h.waitForFunction(() => window.signal?.());
+    await h.waitForFunction(() =>
+      performance
+        .getEntriesByName(location.origin + "/audio/carnival.mp3")
+        .some((e) => e.decodedBodySize > 100000),
+    );
+
+    if (large) {
+      for (let n = 4; n <= 8; n++) {
+        await h.getByText("+ Бот", { exact: true }).click();
+        await h.waitForFunction((n) => s.players.length === n, n);
+      }
+    }
+    await ps[0].waitForSelector(".profile");
+    ps[0].once("dialog", (d) => d.accept("Маэстро"));
+    await ps[0].getByText("Прозвище", { exact: true }).click();
+    await h.waitForFunction(() => s.players[0].name === "Маэстро");
     await h.screenshot({ path: temp + "/host.png" });
     await ps[0].click(".profile button");
     await ps[0]
@@ -100,7 +117,7 @@ const proc = spawn(process.execPath, ["server.js"], {
       .last()
       .setInputFiles(temp + "/host.png");
     await ps[0].waitForSelector("#acceptPhoto:enabled");
-    await ps[0].getByText("Неон", { exact: true }).click();
+    await ps[0].getByText("Вихрь", { exact: true }).click();
     await ps[0].click("#acceptPhoto");
     await h.waitForFunction(() =>
       s.players[0].avatar?.startsWith("data:image/jpeg"),
@@ -111,7 +128,10 @@ const proc = spawn(process.execPath, ["server.js"], {
     await ps[0].getByText("Убрать", { exact: true }).click();
     await h.waitForFunction(() => s.players[0].avatar === null);
     if (!solo) {
-      await ps[1].waitForFunction(() => s.players?.length === 3);
+      await ps[1].waitForFunction(
+        (n) => s.players?.length === n,
+        large ? 8 : 3,
+      );
       assert.equal(await ps[1].evaluate(() => s.owner), false);
       await ps[1].evaluate(() => act("start"));
       await ps[1].waitForFunction(() => s.phase === "lobby");
@@ -133,7 +153,7 @@ const proc = spawn(process.execPath, ["server.js"], {
       await h.waitForFunction(() => !s.paused);
       await h.waitForFunction(() => window.signal());
       let reloaded = false;
-      for (let n = 0; n < 40; n++) {
+      for (let n = 0; n < 70; n++) {
         let { phase, seq } = await h.evaluate(() => s);
         console.log(phase, seq);
         if (
@@ -144,6 +164,10 @@ const proc = spawn(process.execPath, ["server.js"], {
             animations: "disabled",
           });
         if (phase === "end") {
+          if (game) {
+            assert.equal(await h.locator(".exhibit").count(), 2);
+            assert.equal(await h.locator(".worn").count(), 0);
+          }
           await h.waitForTimeout(1100);
           await h.waitForFunction(() =>
             [...document.querySelectorAll(".confetti i")].some(
@@ -164,6 +188,13 @@ const proc = spawn(process.execPath, ["server.js"], {
         if (phase === "vote")
           assert.ok(await h.evaluate(() => s.duel.every((d) => !d.voters)));
         if (phase === "vote") {
+          if (game) {
+            assert.equal(await h.locator(".cast").count(), 0);
+            for (const p of ps)
+              if (await p.evaluate(() => s.mine.some(Boolean)))
+                assert.equal(await p.locator(".sitOut").count(), 1);
+          }
+
           assert.ok(
             await h.evaluate(
               () =>
@@ -174,7 +205,7 @@ const proc = spawn(process.execPath, ["server.js"], {
           );
         }
         if (phase === "result") {
-          if (!solo) {
+          if (!solo && !large) {
             const picks = await Promise.all(
               ps.map((p) => p.locator(".picked").count()),
             );
@@ -185,7 +216,8 @@ const proc = spawn(process.execPath, ["server.js"], {
           }
           if (game) {
             await h.waitForSelector(".votes span");
-            await h.waitForSelector("canvas.worn");
+            await h.waitForSelector(".reveal canvas");
+            assert.equal(await h.locator(".cast").count(), 0);
             assert.ok(
               await h.evaluate(() => {
                 const total =
@@ -193,7 +225,8 @@ const proc = spawn(process.execPath, ["server.js"], {
                 return s.duel.every(
                   (d) =>
                     d.voters.length === d.count &&
-                    (d.bonus || 0) === (d.count === total ? 200 : 0),
+                    (d.bonus || 0) ===
+                      (d.count === total ? (total === 1 ? 50 : 100) : 0),
                 );
               }),
             );
@@ -258,12 +291,17 @@ const proc = spawn(process.execPath, ["server.js"], {
                 ),
                 "none",
               );
-              const r = await p.locator("#pad").boundingBox();
-              await p.mouse.move(r.x + 50, r.y + 80);
-              await p.mouse.down();
-              await p.mouse.move(r.x + 195, r.y + 220, { steps: 10 });
-              await p.mouse.up();
-              await p.click(".primary");
+              const quota = await p.evaluate(() => s.quota);
+              assert.equal(quota, large ? 1 : 3);
+              for (let art = 0; art < quota; art++) {
+                await p.waitForFunction((q) => s.completed === q, art);
+                const r = await p.locator("#pad").boundingBox();
+                await p.mouse.move(r.x + 50, r.y + 80);
+                await p.mouse.down();
+                await p.mouse.move(r.x + 195, r.y + 220, { steps: 10 });
+                await p.mouse.up();
+                await p.click(".primary");
+              }
             } else if (phase === "make") {
               await p.click('[data-a="1"]');
               await p.click('[data-l="1"]');

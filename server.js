@@ -17,6 +17,16 @@ ips.sort(
 const hosts = ["localhost", "127.0.0.1", ...ips];
 const server = http.createServer((req, res) => {
   const path = req.url.split("?")[0];
+  if (
+    /^\/audio\/(carnival|lagoa|leblon|suvaco)\.mp3$/.test(path) &&
+    hosts.includes(req.headers.host?.split(":")[0])
+  ) {
+    const stream = fs.createReadStream("public" + path);
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.setHeader("Cache-Control", "public,max-age=86400");
+    stream.on("error", () => res.writeHead(404).end()).pipe(res);
+    return;
+  }
   const type = {
     "/": "text/html",
     "/show.js": "text/javascript",
@@ -78,6 +88,7 @@ const player = (i) => s.players[i];
 const ready = (p) => p.input != null || (s.phase === "vote" && !eligible(p));
 const eligible = (p) =>
   (!s.game && s.round === 3) || !s.duel?.some((d) => d.author === p.i);
+const quota = () => (s.players.length <= 3 ? 3 : s.players.length <= 6 ? 2 : 1);
 function view(c) {
   const p = self(c),
     host = c.data.host;
@@ -121,9 +132,13 @@ function view(c) {
     owner: !!p && p === owner(),
     paused: !!paused(),
     manual: s.pause,
+    quota: quota(),
+    duration: s.duration,
+    resolution: phase === "result" ? s.resolution : null,
     done: p && ready(p),
   };
   if (phase === "write" && p) v.tasks = p.tasks.map((i) => s.questions[i]);
+  if (phase === "paint" && p) v.completed = p.savedArt?.length || 0;
   if (phase === "make" && p) v.hand = p.hand;
   if (["vote", "result"].includes(phase)) {
     Object.assign(v, {
@@ -159,7 +174,7 @@ function broadcast() {
 }
 function phase(name, seconds) {
   s.phase = name;
-  s.left = seconds;
+  s.duration = s.left = seconds;
   s.seq++;
   for (const p of s.players) p.input = null;
 }
@@ -171,7 +186,10 @@ function round() {
 function beginRound() {
   if (s.game && s.round === 3) return vote();
   const n = s.players.length;
-  if (s.game) return phase("paint", 150);
+  if (s.game) {
+    for (const p of s.players) p.savedArt = [];
+    return phase("paint", quota() * 30 + 10);
+  }
   s.total = s.round === 3 ? 1 : n;
   s.questions = Array.from({ length: s.total }, () => draw(s, s.round === 3));
   const order = shuffle(s.players);
@@ -186,7 +204,7 @@ function vote() {
     s.question = s.questions[s.index];
     s.duel = shuffle(s.entries[s.index]);
   }
-  phase("vote", 20);
+  phase("vote", s.game ? (s.round === 3 ? 15 : 12) : 20);
 }
 function award(p, x) {
   if (!p.awards.includes(x)) p.awards.push(x);
@@ -198,14 +216,15 @@ function tally() {
     const supporters = votes.filter((p) => p.input === i);
     if (s.game) d.voters = supporters.map((p) => p.i);
     d.count = supporters.length;
-    d.points = d.count * 100 * s.round;
+    d.rate = s.game ? [0, 100, 150, 250][s.round] : 100 * s.round;
+    d.points = d.count * d.rate;
     const p = player(d.author);
     if (
       d.count >= (s.game ? 1 : 3) &&
       d.count === s.players.filter((p) => eligible(p) && !p.skip).length
     ) {
       award(p, s.game || !s.level ? "Единогласно" : "Разъебал");
-      d.bonus = 200;
+      d.bonus = s.game ? (d.count === 1 ? 50 : 100) : 200;
       d.points += d.bonus;
     }
     if (!s.game && d.count && d.text.split(/\s+/).length === 1)
@@ -214,11 +233,29 @@ function tally() {
   }
   const max = Math.max(...s.duel.map((d) => d.count));
   const top = s.duel.filter((d) => d.count === max);
-  const win = top[0];
+  s.resolution = null;
+  let win = top[0];
+  if (s.game && top.length > 1) {
+    const gap = top[0].support - top[1].support;
+    s.resolution = gap ? "По сумме голосов за дизайн" : "Ничья · жребий";
+    win = gap ? (gap > 0 ? top[0] : top[1]) : shuffle(top)[0];
+  }
   s.winner = top.length === 1 || s.game ? s.duel.indexOf(win) : -1;
   if (s.game) {
+    for (const d of s.duel) {
+      const entry = s.gallery.find((g) => g.id === d.id);
+      d.support = (d.support || 0) + d.count;
+      d.wins = (d.wins || 0) + Number(d === win);
+      if (entry) Object.assign(entry, { support: d.support, wins: d.wins });
+    }
     player(win.author).outfit = win.shirt;
-    s.champ = { author: win.author, shirt: win.shirt };
+    s.champ = {
+      author: win.author,
+      shirt: win.shirt,
+      id: win.id,
+      support: win.support,
+      wins: win.wins,
+    };
     if (s.round === 3) award(player(win.author), "Дом моды");
   } else if (max) s.best.push({ ...win, q: s.question });
   phase("result", 6);
@@ -232,7 +269,7 @@ function deal() {
       art: shuffle(s.art.filter((a) => a.by !== p.i)).slice(0, 5),
       lines: shuffle(pool.filter((a) => a.by !== p.i)).slice(0, 6),
     };
-  phase("make", 65);
+  phase("make", 40);
 }
 function advance() {
   const ps = s.players;
@@ -256,16 +293,16 @@ function advance() {
       return vote();
     case "paint":
       s.art = ps.flatMap((p) =>
-        (p.input || []).map((src) => ({ src, by: p.i })),
+        (p.input || p.savedArt || []).map((src) => ({ src, by: p.i })),
       );
       if (new Set(s.art.map((a) => a.by)).size < 2) {
-        s.left = 30;
+        s.duration = s.left = 20;
         return;
       }
-      return phase("lines", 70);
+      return phase("lines", 40);
     case "lines":
       if (ps.filter((p) => p.input).length < 2) {
-        s.left = 30;
+        s.duration = s.left = 20;
         return;
       }
       for (const p of ps) p.input ??= [];
@@ -274,6 +311,9 @@ function advance() {
       s.queue = shuffle(
         ps.map((p) => ({
           author: p.i,
+          id: s.round + "-" + p.i,
+          support: 0,
+          wins: 0,
           shirt: p.input || shirt(p, { a: 0, l: 0, c: 0, f: 0, y: 0 }),
         })),
       );
@@ -284,7 +324,13 @@ function advance() {
     case "vote":
       return tally();
     case "result":
-      if (++s.index < s.total) return vote();
+      if (++s.index < s.total) {
+        if (s.game) {
+          s.queue.push(s.champ);
+          s.champ = s.queue.shift();
+        }
+        return vote();
+      }
       if (s.game && s.round < 3) s.champs.push(s.champ);
       if (s.game && s.round === 2) {
         s.round = 3;
@@ -297,14 +343,7 @@ function advance() {
       }
       if (s.round < 3) return phase("scores", 5);
       if (s.game)
-        s.gallery = [
-          s.champ,
-          ...s.gallery.filter(
-            (d) =>
-              d.shirt !== s.champ.shirt &&
-              JSON.stringify(d.shirt) !== JSON.stringify(s.champ.shirt),
-          ),
-        ];
+        s.gallery = [s.champ, ...s.gallery.filter((d) => d.id !== s.champ.id)];
       s.best.sort((a, b) => b.count - a.count);
       return phase("drum", 4);
   }
@@ -347,7 +386,7 @@ function submit(p, x) {
     if (
       s.phase === "paint" &&
       x.length &&
-      x.length <= 3 &&
+      x.length <= quota() &&
       x.every(
         (a) =>
           typeof a === "string" &&
@@ -420,6 +459,35 @@ io.on("connection", async (c) => {
     if (!c.data.host) {
       const p = self(c);
       if (!p) return;
+      if (x.type === "alias" && s.phase === "lobby") {
+        const nick = clean(x.value, 16);
+        if (
+          nick &&
+          !s.players.some(
+            (a) => a !== p && a.name.toLowerCase() === nick.toLowerCase(),
+          )
+        ) {
+          p.name = nick;
+          broadcast();
+          c.emit("aliasResult", true);
+        } else c.emit("aliasResult", false);
+        return;
+      }
+      if (
+        x.type === "sketch" &&
+        s.phase === "paint" &&
+        !p.input &&
+        !paused() &&
+        typeof x.value === "string" &&
+        x.value.length < 600000 &&
+        /^data:image\/png;base64,iVBORw0KGgo[a-zA-Z0-9+/=]+$/.test(x.value) &&
+        p.savedArt.length < quota()
+      ) {
+        p.savedArt.push(x.value);
+        if (p.savedArt.length === quota()) submit(p, p.savedArt);
+        else broadcast();
+        return;
+      }
       if (x.type === "avatar" && s.phase === "lobby") {
         if (
           x.value === null ||
@@ -507,10 +575,16 @@ setInterval(() => {
     const seq = s.seq;
     if (
       ["vote", "paint", "write", "lines", "make"].includes(s.phase) &&
-      (s.phase !== "vote" || s.left <= 17)
+      (s.phase !== "vote" || s.left <= s.duration - 3)
     ) {
       for (const p of s.players) {
-        if (p.bot && !ready(p)) submit(p, bots.move(s, p));
+        if (p.bot && !ready(p))
+          submit(
+            p,
+            s.phase === "paint"
+              ? bots.move(s, p).slice(0, quota())
+              : bots.move(s, p),
+          );
         if (s.seq !== seq) return;
       }
     }

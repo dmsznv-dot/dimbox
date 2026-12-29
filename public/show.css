@@ -841,3 +841,344 @@
   background: #ff997e;
   color: #211733;
 }
+.tv .mc .mouth {
+  animation: none;
+}
+.spoken {
+  display: inline-block;
+  animation: word 0.16s backwards;
+}
+@keyframes word {
+  from {
+    opacity: 0;
+    transform: translateY(0.25em);
+  }
+}
+.tv .set:not(.duels):has(+ .cast) {
+  min-height: 0;
+  gap: 2vw;
+  padding: 1.6vh 0;
+}
+.tv .set:not(.duels):has(+ .cast) .mc {
+  width: min(20%, 26vh);
+}
+.tv .set:has(+ .cast) .announce {
+  padding: 1.6vh 2vw;
+}
+.tv .set:has(+ .cast) .announce h1 {
+  font-size: min(5.3vw, 7.3vh);
+  margin: 1vh 0;
+}
+.tv .set:has(+ .cast) .announce p {
+  font-size: min(2.2vw, 3.2vh);
+  margin: 0 0 0.7vh;
+}
+.tv .set:not(.duels) + .cast .contestant {
+  width: min(calc(93% / var(--n)), 33vh, 340px);
+}
+.tv .set:not(.duels) + .cast .monitor,
+.exhibition .monitor {
+  width: 70%;
+  height: 57%;
+  left: 15%;
+  top: -6%;
+  border-width: 2cqw;
+}
+.tv .set:not(.duels) + .cast .desk,
+.exhibition .desk {
+  border-width: 1cqw;
+  padding: 1.4cqw;
+  border-radius: 6cqw;
+}
+.tv .set:not(.duels) + .cast .worn,
+.exhibition .jersey {
+  width: 71%;
+  left: 14.5%;
+  height: 69%;
+  top: 43%;
+}
+.tv .puppet .monitor img {
+  height: 100%;
+  width: 100%;
+  position: absolute;
+  inset: 0;
+  object-fit: cover;
+}
+.tv .puppet .monitor {
+  position: absolute;
+  overflow: hidden;
+}
+.tv .set:not(.duels) + .cast {
+  margin-top: 5vh;
+}
+.tv .set:not(.duels) + .cast .desk div {
+  font-size: clamp(14px, 10cqw, 26px);
+}
+.tv .set:has(.matchup, .reveal) {
+  padding: 1vh 0;
+}
+.duelBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1vh 1vw 2vh;
+}
+.duelBar h3,
+.duels .duelBar .tag {
+  margin: 0;
+}
+.tv .duels .matchup .look {
+  height: 73vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border: none;
+  padding: 2vw;
+}
+.tv .duels .matchup canvas.shirt {
+  width: min(100%, 65vh);
+}
+.matchup .match i {
+  font-size: min(5vw, 7vh);
+}
+.reveal {
+  position: relative;
+  text-align: center;
+  isolation: isolate;
+  border-radius: 30px;
+  overflow: hidden;
+  height: 84vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  background:
+    repeating-conic-gradient(
+      from 6deg,
+      #fff1 0deg 7deg,
+      transparent 7deg 14deg
+    ),
+    radial-gradient(ellipse, #936aff, #4d25b7 60%, #2b146e);
+}
+.reveal.from1 {
+  background:
+    repeating-conic-gradient(
+      from 6deg,
+      #fff1 0deg 7deg,
+      transparent 7deg 14deg
+    ),
+    radial-gradient(ellipse, #f99956, #c34539 60%, #721f55);
+}
+.tv .duels .reveal canvas.shirt {
+  width: min(52vh, 56vw);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 13px 10px #15092266);
+  animation: centre 0.67s cubic-bezier(0.15, 0.83, 0.3, 1.1) backwards;
+}
+.reveal.from0 {
+  --start: -24vw;
+}
+.reveal.from1 {
+  --start: 24vw;
+}
+@keyframes centre {
+  0% {
+    transform: translateX(var(--start)) scale(0.83) rotate(-6deg);
+  }
+  80% {
+    transform: scale(1.05) rotate(2deg);
+  }
+}
+.laurels small {
+  color: #fff3b7;
+  font-size: min(2.2vh, 20px);
+}
+.tv .duels .laurels h2 {
+  font-size: min(6vh, 5vw);
+  margin: 0 auto 1vh;
+  text-shadow: 0 4px #180837;
+}
+.receipts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 98%;
+  font-size: clamp(13px, 2.1vh, 23px);
+}
+.receipts .votes {
+  width: 100%;
+}
+.receipts b,
+.receipts strong {
+  border-radius: 26px;
+  background: #1a1031;
+  padding: 6px 16px;
+  animation: slam 0.45s 1.3s backwards;
+}
+.receipts b {
+  font-size: 1.35em;
+  color: var(--lime);
+}
+.receipts strong {
+  background: #ffda50;
+  color: #1a1031;
+}
+.exhibition {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2vw;
+}
+.tv .exhibition .cast {
+  flex: 1;
+  max-width: 100%;
+  margin: 2vh 0;
+}
+.tv .exhibition .contestant {
+  width: min(calc(93% / var(--n)), 30vh);
+}
+.wing {
+  width: min(29%, 36vh);
+  color: var(--paper);
+}
+.wing canvas {
+  aspect-ratio: 1;
+  width: 100%;
+  transform: rotate(-8deg);
+  filter: drop-shadow(0 8px 8px #11093077);
+}
+.wing:last-child canvas {
+  transform: rotate(8deg);
+}
+.wing small {
+  display: inline-block;
+  margin-top: 12px;
+  background: #1c1533;
+  padding: 6px 12px;
+  border-radius: 20px;
+}
+#camera .filters button {
+  padding: 8px;
+  font-size: 13px;
+}
+#portrait {
+  width: min(100%, 310px, 38vh);
+  image-rendering: auto;
+  aspect-ratio: 1;
+}
+.phone .profile button {
+  font-size: 15px;
+}
+.phone .sitOut {
+  padding: 12px 16px;
+  background: #d3fc51;
+  color: #201832;
+  border-radius: 14px;
+}
+.musicCredits {
+  font-size: 13px;
+  opacity: 0.85;
+  text-align: center;
+  margin-top: 24px;
+}
+@media (min-width: 1000px) {
+  .tv main:has(.matchup, .reveal) {
+    width: min(96%, 1800px);
+  }
+  .tv main:has(.cast) {
+    max-width: 1700px;
+  }
+}
+@media (max-height: 700px) {
+  .tv .set:has(+ .cast) .announce p {
+    font-size: 18px;
+  }
+  .tv .set:not(.duels) + .cast .contestant {
+    max-width: 30vh;
+  }
+  .tv .duels .reveal canvas.shirt {
+    width: 45vh;
+  }
+}
+@media (min-width: 940px) {
+  .tv #stage:has(.set:not(.duels) + .cast > .contestant:nth-child(6)) {
+    display: grid;
+    grid-template-columns: 31% 1fr;
+    gap: 2%;
+    align-items: center;
+  }
+  .tv #stage:has(.set:not(.duels) + .cast > .contestant:nth-child(6)) > .meter {
+    grid-column: 1/-1;
+  }
+  .tv .set:not(.duels):has(+ .cast > .contestant:nth-child(6)) {
+    flex-direction: column;
+    gap: 0;
+  }
+  .tv .set:not(.duels):has(+ .cast > .contestant:nth-child(6)) .mc {
+    width: min(62%, 27vh);
+  }
+  .tv .set:not(.duels):has(+ .cast > .contestant:nth-child(6)) .announce h1 {
+    font-size: min(3.2vw, 6.6vh);
+  }
+  .tv .set:not(.duels):has(+ .cast > .contestant:nth-child(6)) .announce p {
+    font-size: min(1.7vw, 3vh);
+  }
+  .tv .set:not(.duels) + .cast:has(.contestant:nth-child(6)) {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    row-gap: 4.5vh;
+    margin-top: 3vh;
+  }
+  .tv .set:not(.duels) + .cast:has(.contestant:nth-child(6)) .contestant {
+    width: calc(24% - 1vw);
+    max-width: 26vh;
+  }
+  .tv .set:not(.duels) + .cast:has(.contestant:nth-child(6)) .desk div {
+    font-size: min(9cqw, 20px);
+  }
+  .tv .set:not(.duels) + .cast:has(.contestant:nth-child(6)) .desk b {
+    font-size: min(12cqw, 26px);
+  }
+  .tv .set:not(.duels) + .cast:has(.contestant:nth-child(6))::before {
+    height: 15%;
+  }
+}
+.tv .duels .reveal canvas.shirt {
+  width: min(59vh, 58vw);
+  margin: 0 auto;
+}
+.tv .reveal .votes span {
+  padding: 5px 10px;
+  font-size: min(2.4vh, 19px);
+}
+.tv .reveal .votes {
+  min-height: 28px;
+}
+.tv .reveal .receipts {
+  gap: 6px;
+}
+.tv .reveal .receipts b,
+.tv .reveal .receipts strong {
+  padding: 5px 14px;
+}
+.tv .reveal:has(.votes span:nth-child(5)) canvas.shirt {
+  width: min(53vh, 56vw);
+}
+.tv .set:has(.reveal) {
+  padding: 1vh 0;
+}
+.tv .set:has(.reveal) .display {
+  padding-bottom: 0;
+}
+@media (max-height: 700px) {
+  .tv .duels .reveal canvas.shirt {
+    width: min(53vh, 58vw);
+  }
+}
+.phone .sitOut {
+  display: inline-block;
+  margin-bottom: 8px;
+}

@@ -73,8 +73,8 @@ function lobby() {
   const link = links[ip],
     ok = s.players.length >= 3 && s.players.every((p) => p.online);
   return `<div class="grid"><section class="box"><div class="row"><small>01　Выберите игру</small></div>
- <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "~ 30 мин" : "~ 15 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
- ${s.game ? '<p>Нарисуйте принты, придумайте слоганы и соберите футболку из чужих идей. Победителя выберет зал.</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор, мат и личные вопросы · 18+"][s.level] + "</p>"}
+ <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "~ 8 мин" : "~ 7 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
+ ${s.game ? '<p>Две футболки на игрока. Победа в дуэли даёт путёвку дальше. В финале решается судьба титула.</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор, мат и личные вопросы · 18+"][s.level] + "</p>"}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
  <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код</p>
@@ -174,21 +174,20 @@ function submitText(e) {
   send(a.filter(Boolean));
 }
 function runway() {
-  const tie = s.duel[0].count === s.duel[1].count;
-  return `<section class="runway"><div class="row">${title()}<h3>${tie ? "Ничья · чемпион остаётся" : "Побеждает " + name(s.duel[s.winner].author)}</h3></div>
- <div class="match">${s.duel
-   .map(
-     (d, i) => `<article class="look ${s.winner === i ? "victory" : ""}">
- <div class="votes">${d.voters?.map((v, j) => `<span style="--delay:${j * 100}ms;--t:${colors[v]}">${name(v)}</span>`).join("") || "<small>Нет голосов</small>"}</div>
- <canvas class="shirt" id="shirt${i}"></canvas>
- <div class="tally"><b>${name(d.author)}</b> · ♥ ${d.count} · +${d.points}
- ${d.bonus ? `<strong>Единогласно! Включая +${d.bonus}</strong>` : ""}</div></article>`,
-   )
-   .join("")}<i>VS</i></div></section>`;
+  const d = s.duel[s.winner];
+  return `<section class="reveal from${s.winner}">
+ <div class="laurels"><small>${s.resolution || "Победа в дуэли"}</small><h2>${name(d.author)}</h2></div>
+ <canvas class="shirt" id="shirt${s.winner}"></canvas>
+ <div class="receipts"><div class="votes">${d.voters.map((v, j) => `<span style="--delay:${0.48 + j * 0.18}s;--t:${colors[v]}">${name(v)}　+${d.rate}</span>`).join("") || "<small>Без голосов</small>"}</div>
+ ${d.bonus ? `<strong>Единогласно　+${d.bonus}</strong>` : ""}
+ <b>+${d.points} очков</b></div></section>`;
+}
+function faceOff() {
+  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 3 ? "Битва чемпионов" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
 }
 function battle() {
   const result = s.phase === "result";
-  if (s.game && result && host) return runway();
+  if (s.game && host) return result ? runway() : faceOff();
   const block = !host && (result || s.done);
   return (
     title() +
@@ -199,13 +198,15 @@ function battle() {
       ? s.winner === -1
         ? "Ничья!"
         : s.game && s.duel[0].count === s.duel[1].count
-          ? "Ничья · чемпион остаётся"
+          ? s.resolution || "Ничья"
           : "Результаты"
       : host
         ? '<span id="ballots">' + ballotText() + "</span>"
         : s.done
           ? s.mine.some(Boolean) && !(s.round === 3 && !s.game)
-            ? "Твоя дуэль · ждём голосов"
+            ? s.game
+              ? "<span class='sitOut'>Твоя футболка в дуэли. Сейчас голосуют другие.</span>"
+              : "Твоя дуэль · ждём голосов"
             : "Голос принят"
           : "Выбери фаворита") +
     "　" +
@@ -296,7 +297,7 @@ function render() {
       games[s.game] +
       " · " +
       (s.game ? "3–8 игроков" : stages[s.level]) +
-      '</span><h1>Как тебя зовут?</h1><form onsubmit="enter(event)"><input id="nick" required maxlength="16" placeholder="Твой ник"><button class="primary wide">Войти　→</button></form><p id="error"></p></section>';
+      '</span><h1>Твоё прозвище?</h1><form onsubmit="enter(event)"><input id="nick" required maxlength="16" placeholder="Например, Граф Хруст"><button class="primary wide">Войти　→</button></form><p id="error"></p></section>';
   else if (s.phase === "locked")
     html = "<h2>Игра уже идёт</h2>Заходи в следующую партию";
   else if (s.phase === "lobby")
@@ -396,8 +397,10 @@ function update() {
             : control("Продолжить", "pause", 0, "primary")) +
           button("В лобби", "if(confirm('Завершить партию?'))act('lobby')")
         : "");
-  const key = [s.room, s.phase, s.seq, s.me, s.done].join("/");
+  const key = [s.room, s.phase, s.seq, s.me, s.done, s.completed].join("/");
   if (playing) updateMeter(s.left);
+  if ($("pad") && !s.paused)
+    document.querySelector("#stage .primary").disabled = false;
   if (key === last && host && s.phase !== "lobby") {
     if ($("ballots")) $("ballots").textContent = ballotText();
     if ($("readyTotal")) {
@@ -445,6 +448,7 @@ socket.on("links", (v) => {
 });
 socket.on("tick", (t) => {
   if ($("clock")) $("clock").textContent = t;
+  if (t === 1 && $("pad") && !s.paused) commit();
   if (host) sound.tick(t);
   updateMeter(t);
 });
@@ -496,15 +500,20 @@ function paint() {
   pen = inks[0];
   return (
     title() +
-    '<h2>Принт <span id="num">1</span> из 3</h2><canvas width="420" height="420" id="pad"></canvas>' +
+    `<h2>Принт <span id="num">${s.completed + 1}</span> из ${s.quota}</h2><canvas width="420" height="420" id="pad"></canvas>` +
     palette(inks, "ink") +
     '<div class="actions">' +
     button("↶ Назад", "undo()") +
     button("Ластик", "pen=null") +
     button("Очистить", "clearPad()") +
     '</div><input aria-label="Размер кисти" type="range" min="3" max="40" value="10" id="size"><div class="actions">' +
-    button("Ещё принт", "commit(false)") +
-    button("Отправить", "commit(true)", "primary") +
+    button(
+      s.completed + 1 === s.quota
+        ? "Готово · отправить"
+        : "Сохранить и рисовать дальше →",
+      "commit()",
+      "primary",
+    ) +
     '</div><p id="hint"></p>'
   );
 }
@@ -557,24 +566,22 @@ function setupPad() {
     persistDraft();
   };
 }
-function commit(done) {
+function commit() {
   const pad = $("pad");
   if (
-    pad
+    !pad ||
+    !pad
       .getContext("2d")
       .getImageData(0, 0, 420, 420)
       .data.some((x) => x)
-  )
-    draft.push(pad.toDataURL());
-  else if (!draft.length || !done) {
-    $("hint").textContent = "Нарисуй что-нибудь";
+  ) {
+    if ($("hint")) $("hint").textContent = "Нарисуй что-нибудь";
     return;
   }
-  if (done || draft.length === 3) return send(draft);
-  clearPad();
-  strokes = [];
-  persistDraft();
-  $("num").textContent = draft.length + 1;
+  const btn = document.querySelector("#stage .primary");
+  if (btn.disabled || s.paused || !socket.connected) return;
+  btn.disabled = true;
+  act("sketch", pad.toDataURL());
 }
 function make() {
   model = { a: 0, l: 0, c: 0, f: 0, y: 0 };
@@ -634,11 +641,11 @@ function drawShirt(canvas, t, print = false) {
     canvas.height = print ? 760 : 1200;
     const ctx = canvas.getContext("2d");
     ctx.scale(2, 2);
-    if (print) ctx.translate(-140, -134 - t.y * 30);
+    if (print) ctx.translate(-140, -134 - t.y * 24);
     else {
       fabricShape(ctx, colors[t.c]);
     }
-    ctx.translate(0, t.y * 30);
+    ctx.translate(0, t.y * 24);
     ctx.drawImage(img, 171, 140, 258, 258);
     ctx.fillStyle = "#171421";
     ctx.textAlign = "center";
@@ -674,13 +681,16 @@ function persistDraft() {
 function restoreDraft() {
   try {
     const item = JSON.parse(localStorage.dimDraft || "null");
-    if (item?.id !== [s.room, s.phase, s.seq, s.me, s.done].join("/")) return;
+    if (
+      item?.id !== [s.room, s.phase, s.seq, s.me, s.done, s.completed].join("/")
+    )
+      return;
     document
       .querySelectorAll("input[name=answer]")
       .forEach((e, i) => (e.value = item.fields[i] || ""));
     if ($("pad")) {
       draft = item.draft;
-      $("num").textContent = draft.length + 1;
+      $("num").textContent = s.completed + 1;
       const img = new Image(),
         pad = $("pad");
       img.onload = () => pad.getContext("2d").drawImage(img, 0, 0);
@@ -735,7 +745,7 @@ function fabricShape(c, color) {
   c.save();
   const edge = "#201929";
   const path = new Path2D(
-    "M213 25 Q300 54 387 25 Q429 44 480 61 Q513 75 584 175 Q561 219 505 251 L466 213 Q454 294 463 405 L460 485 Q469 528 464 565 Q303 589 136 565 Q129 537 140 485 L137 405 Q146 294 134 213 L95 251 Q39 219 16 175 Q87 75 120 61 Q171 44 213 25Z",
+    "M213 25 Q300 54 387 25 L505 60 Q530 67 595 235 L510 282 L495 245 L501 549 Q300 567 99 549 L105 245 L90 282 L5 235 Q70 67 95 60Z",
   );
   c.lineJoin = "round";
   c.lineWidth = 6;
@@ -748,13 +758,13 @@ function fabricShape(c, color) {
   for (const [x, a] of [
     [0, -0.17],
     [0.12, 0.14],
-    [0.2, -0.08],
-    [0.235, -0.28],
+    [0.15, -0.08],
+    [0.17, -0.28],
     [0.29, 0.05],
     [0.45, 0.12],
     [0.65, 0],
     [0.75, -0.1],
-    [0.79, -0.26],
+    [0.83, -0.26],
     [0.84, 0.06],
     [1, -0.16],
   ])
@@ -779,6 +789,7 @@ function fabricShape(c, color) {
       c.translate(600, 0);
       c.scale(-1, 1);
     }
+    c.translate(-30, 0);
     fill(
       "M134 217 Q110 156 120 97 Q126 156 138 185 Q133 128 161 76 Q136 160 148 260Z",
       "#23153940",
@@ -789,17 +800,17 @@ function fabricShape(c, color) {
     fill("M134 508 Q158 535 228 535 Q168 545 134 526Z", "#29174921");
     fill("M141 507 Q175 516 223 514 Q178 524 141 514Z", "#ffffff42");
     fill("M134 73 Q161 66 213 39 L190 67Z", "#ffffff42");
-    seam("M25 159 Q50 203 107 239", "#20152785", 3);
-    seam("M25 154 Q50 198 107 234", "#ffffff69", 2);
+    seam("M43 213 L127 259", "#20152785", 3);
+    seam("M45 208 L129 254", "#ffffff69", 2);
     c.restore();
   }
   fill("M210 20 Q300 142 390 20Z", "#1b152d95");
   seam("M206 24 C236 111 364 111 394 24", edge, 5);
   seam("M192 29 C230 133 370 133 408 29", "#26183380", 3);
   seam("M198 29 C233 124 367 124 402 29", "#ffffff90", 4);
-  seam("M133 548 Q302 572 467 548", "#21163880", 3);
+  seam("M99 533 Q302 550 501 533", "#21163880", 3);
   c.setLineDash([5, 4]);
-  seam("M133 554 Q302 578 467 554", "#28163966", 2);
+  seam("M99 538 Q302 555 501 538", "#28163966", 2);
   c.restore();
   c.stroke(path);
   c.restore();
@@ -826,3 +837,6 @@ function ballotText() {
   const { cast, total } = s.ballots;
   return total ? "Голоса · " + cast + " из " + total : "Нет доступных голосов";
 }
+socket.on("aliasResult", (ok) => {
+  if (!ok) alert("Прозвище пустое или уже занято. Выбери другое.");
+});
