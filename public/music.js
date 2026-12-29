@@ -54,7 +54,8 @@ const sound = (() => {
       volume.gain.value = 0;
       audio.loop = true;
       if (v.phase === "end") audio.currentTime = 63;
-      else if (v.phase === "vote") audio.currentTime = 12 + v.round * 21;
+      else if (v.phase === "vote")
+        audio.currentTime = 12 + (((v.round - 1) % 4) + 1) * 21;
       else if (v.round === 3) audio.currentTime = 70;
       await audio.play();
       if (ticket !== request) {

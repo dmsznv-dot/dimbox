@@ -1227,7 +1227,7 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
-.placing:first-child {
+.placing.pass {
   box-shadow: inset 0 0 0 3px var(--lime);
 }
 .placing canvas {
@@ -1705,4 +1705,15 @@
     animation: none;
     bottom: 12vh;
   }
+}
+
+.tv .board:has(.placing:nth-child(9)) {
+  gap: 0.6vh;
+}
+.tv .board:has(.placing:nth-child(9)) .placing {
+  padding: 0.2vh 1vw;
+  font-size: min(2.2vh, 1.6vw);
+}
+.tv .board:has(.placing:nth-child(9)) canvas {
+  width: 7vh;
 }

@@ -73,8 +73,8 @@ function lobby() {
   const link = links[ip],
     ok = s.players.length >= 3 && s.players.every((p) => p.online);
   return `<div class="grid"><section class="box"><div class="row"><small>01　Выберите игру</small></div>
- <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "15–22 мин" : s.personal ? "15–25 мин" : "10–18 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
- ${s.game ? '<p>Три принта, запас слоганов и один новый принт во втором раунде. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор и мат · 18+"][s.level] + "</p>" + personalSwitch()}
+ <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "20–30 мин" : s.personal ? "15–25 мин" : "10–18 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
+ ${s.game ? '<p>Четыре сборки, две лиги и финал. В третьей и четвёртой сборках играем из запаса. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор и мат · 18+"][s.level] + "</p>" + personalSwitch()}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
  <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код</p>
@@ -184,14 +184,14 @@ function runway() {
     return `<section class="matchup"><div class="duelBar">${title()}<h3>Ничья · по 1 баллу в лиге</h3></div><div class="match">${s.duel.map((d, i) => `<article class="look tied"><canvas class="shirt" id="shirt${i}"></canvas><div class="votes">${d.voters.map((v) => `<span style="--t:${colors[v]}">${name(v)} +${d.rate}</span>`).join("")}</div><b class="tally">${name(d.author)} · +${d.points}</b></article>`).join("")}</div></section>`;
   const d = s.duel[s.winner];
   return `<section class="reveal from${s.winner}">
- <div class="laurels"><small>${s.resolution || (s.round === 5 ? "Победа в гранд-финале" : s.round === 1 ? "Победа на первом показе" : s.round === 2 ? "Путёвка в лигу победителей" : "Победа · +3 балла в лиге")}</small><h2>${name(d.author)}</h2></div>
+ <div class="laurels"><small>${s.resolution || (s.round === 7 ? "Победа в гранд-финале" : s.round <= 4 ? "Победа на показе" : "Победа · +3 балла в лиге")}</small><h2>${name(d.author)}</h2></div>
  <canvas class="shirt" id="shirt${s.winner}"></canvas>
  <div class="receipts"><div class="votes">${d.voters.map((v, j) => `<span style="--delay:${0.48 + j * 0.18}s;--t:${colors[v]}">${name(v)}　+${d.rate}</span>`).join("") || "<small>Без голосов</small>"}</div>
  ${d.bonus ? `<strong>Единогласно　+${d.bonus}</strong>` : ""}
- <b>+${d.points} очков</b></div>${s.round === 1 ? `<span class="nextRoute">Дальше — против новой коллекции</span>` : s.round === 2 ? `<span class="nextRoute">${name(s.duel[1 - s.winner].author)} → лига «Второй шанс»</span>` : ""}</section>`;
+ <b>+${d.points} очков</b></div>${s.round <= 4 ? '<span class="nextRoute">Обе работы сыграют в лигах</span>' : ""}</section>`;
 }
 function faceOff() {
-  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 5 ? "Битва чемпионов" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
+  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 7 ? "Битва чемпионов" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
 }
 function battle() {
   const result = s.phase === "result";
@@ -336,7 +336,7 @@ function render() {
     !host && s.phase === "paint" && !s.done,
   );
   if (s.phase !== "lobby" && $("camera")) $("camera").close();
-  if (!host && s.game && s.phase === "result" && s.round < 5) {
+  if (!host && s.game && s.phase === "result" && s.round < 7) {
     const mine = s.duel.filter((d) => d.author === s.me);
     if (mine.length)
       html =
@@ -344,13 +344,9 @@ function render() {
           .map(
             (d) =>
               '<p class="route">' +
-              (s.round === 1
-                ? "Впереди дуэль со второй коллекцией!"
-                : s.round === 2
-                  ? d.group === 4
-                    ? "Твоя футболка идёт в «Второй шанс». Впереди ещё две дуэли!"
-                    : "Ты в лиге победителей! Впереди ещё две дуэли."
-                  : "Баллы дизайна в лиге · " + d.table) +
+              (s.round <= 4
+                ? "У этой футболки впереди ещё две дуэли в лиге!"
+                : "Баллы дизайна в лиге · " + d.table) +
               "</p>",
           )
           .join("") + html;

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const assert = require("node:assert/strict");
 const large = process.argv.includes("--large");
 const solo = process.argv.includes("--solo");
+const fast = process.argv.includes("--fast");
 const temp = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "dimbox-"),
 );
@@ -167,7 +168,7 @@ const proc = spawn(process.execPath, ["server.js"], {
       await ps[0].locator("#cheers button").first().click();
       await h.waitForSelector(".cheer");
       let reloaded = false;
-      for (let n = 0; n < 180; n++) {
+      for (let n = 0; n < 250; n++) {
         let { phase, seq } = await h.evaluate(() => s);
         console.log(phase, seq);
         if (
@@ -182,7 +183,11 @@ const proc = spawn(process.execPath, ["server.js"], {
             assert.ok(
               await h.evaluate(
                 () =>
-                  s.gallery.length === s.players.length * 2 &&
+                  s.gallery.length === s.players.length * 4 &&
+                  new Set(s.gallery.map((d) => d.shirt.src)).size ===
+                    s.gallery.length &&
+                  new Set(s.gallery.map((d) => d.shirt.text)).size ===
+                    s.gallery.length &&
                   s.gallery.every((d) => d.appearances === 2),
               ),
             );
@@ -207,7 +212,8 @@ const proc = spawn(process.execPath, ["server.js"], {
             assert.ok(
               await h.evaluate(
                 () =>
-                  s.ranking.length === s.players.length &&
+                  s.ranking.length === s.players.length * 2 &&
+                  s.ranking.filter((d) => d.qualified).length === 1 &&
                   s.ranking.every((d) => d.table <= 6),
               ),
             );
@@ -242,7 +248,7 @@ const proc = spawn(process.execPath, ["server.js"], {
               });
             }
           }
-          if (!solo) await h.evaluate(() => act("next"));
+          if (!solo || fast) await h.evaluate(() => act("next"));
           await h.waitForFunction((i) => s.seq !== i, seq, { timeout: 24000 });
           continue;
         }
@@ -267,6 +273,10 @@ const proc = spawn(process.execPath, ["server.js"], {
           );
         }
         if (phase === "result") {
+          if (game)
+            assert.ok(
+              await h.evaluate(() => s.duel[0].author !== s.duel[1].author),
+            );
           if (!solo && !large) {
             const picks = await Promise.all(
               ps.map((p) => p.locator(".picked").count()),
@@ -324,7 +334,7 @@ const proc = spawn(process.execPath, ["server.js"], {
                   s.duel.every((d) => d.text !== "…"),
               ),
             );
-          else await h.evaluate(() => act("next"));
+          if (!solo || fast) await h.evaluate(() => act("next"));
         } else
           for (const [i, p] of ps.entries()) {
             if (await p.evaluate((n) => s.done || s.seq !== n, seq)) continue;

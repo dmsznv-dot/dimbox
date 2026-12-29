@@ -33,7 +33,7 @@ test("Принты читаются как PNG с прозрачным фоно�
     for (let i = 0; i < 8; i++) {
       const p = { i, hand: { art: [{}], lines: [{}] } };
       const images = bots.move({ phase: "paint", round }, p);
-      assert.equal(new Set(images).size, 3);
+      assert.equal(new Set(images).size, round === 2 ? 1 : 3);
       for (const src of images) {
         const img = PNG.sync.read(Buffer.from(src.split(",")[1], "base64"));
         assert.equal(img.data[3], 0);
@@ -43,4 +43,18 @@ test("Принты читаются как PNG с прозрачным фоно�
       assert.equal(model.a, 0);
       assert.equal(model.l, 0);
     }
+});
+test("Бип выдаёт весь запас по одному разу, даже после восстановления комнаты", () => {
+  for (const [kind, count] of [
+    ["art", 42],
+    ["lines", 64],
+  ]) {
+    let s = { used: {} };
+    const seen = new Set();
+    for (let i = 0; i < count; i++) {
+      seen.add(bots.reserve(s, kind));
+      s = JSON.parse(JSON.stringify(s));
+    }
+    assert.equal(seen.size, count);
+  }
 });

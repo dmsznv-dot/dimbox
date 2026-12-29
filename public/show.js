@@ -66,7 +66,9 @@ const stagesOfShow = [
   "",
   "Первая коллекция",
   "Вторая коллекция",
-  "Лига победителей",
+  "Третья коллекция",
+  "Четвёртая коллекция",
+  "Премьер-лига",
   "Второй шанс",
   "Гранд-финал",
 ];
@@ -84,7 +86,9 @@ function lineFor(v) {
       "",
       "Сначала каждой футболке — свой выход!",
       "Один новый принт. Слоганы берём из запаса!",
-      "Две дуэли на дизайн. Лидер идёт в финал!",
+      "Третий показ! Из запаса собираем новый хит!",
+      "Последняя сборка! У каждого будет четыре работы.",
+      "По две лучшие работы каждого. Победитель идёт в финал!",
       "Всё с нуля! Ещё один билет в финал!",
       "Две лиги. Один чемпион. Решает зал!",
     ][v.round];
@@ -256,7 +260,17 @@ function confetti() {
 function awardsShow() {
   const champions = winnerIds();
   const designs =
-    s.game && host ? s.gallery.filter((d) => d.author === champions[0]) : [];
+    s.game && host
+      ? s.gallery
+          .filter((d) => d.author === champions[0])
+          .sort((a, b) =>
+            a === s.gallery[0]
+              ? -1
+              : b === s.gallery[0]
+                ? 1
+                : b.wins - a.wins || b.support - a.support,
+          )
+      : [];
   const wing = (i) =>
     designs[i]
       ? `<aside class="wing"><canvas class="exhibit" data-exhibit="${designs[i].id}"></canvas><small>${i === 0 ? "Чемпион" : designs[i].wins ? "Побед · " + designs[i].wins : "Из коллекции"}</small></aside>`
@@ -292,8 +306,10 @@ function interlude() {
       "",
       "У каждой работы есть второй шанс",
       "Один новый рисунок и запас слоганов",
-      "3 балла за победу, 1 за ничью. Лидер выходит в финал.",
-      "Счёт в лиге с нуля. Лидер выходит в финал.",
+      "Свежая подборка принтов и слоганов · 45 секунд",
+      "Последняя сборка из запаса · 45 секунд",
+      "Две лучшие работы каждого. Победа — 3 балла, ничья — 1.",
+      "Ещё две работы каждого. В финале — разные авторы.",
       "Победителя выбирает зал",
     ][s.round];
   }
@@ -342,7 +358,7 @@ function telecast(html) {
       heading = s.round === 3 ? "Последняя шутка" : "Пишем шутки!";
     if (phase === "write" && s.round === 3)
       detail = "Один ответ. Рассмеши всех!";
-    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : (s.game ? "Раунд " : s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
+    html = `<section class="announce"><small>${games[s.game]}　/　${!s.game && s.round === 3 ? "Финал" : (s.game ? "Раунд " : s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
   return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (scene && s.game) ? "" : cast()}`;
@@ -495,11 +511,11 @@ function applyFilter(i) {
 }
 
 function standings() {
-  const top = s.ranking[0];
+  const top = s.ranking.find((d) => d.qualified) || s.ranking[0];
   const shared = top.table === s.ranking[1].table;
   return `<section class="league"><small>${stagesOfShow[s.round]} · итоги</small><h2>В гранд-финале — ${name(top.author)}!</h2>
- <p>${shared ? (top.share === s.ranking[1].share ? "Лидер определён жребием" : "При равенстве баллов решает доля голосов") : "За победу — 3 балла, за ничью — 1"}</p>
- <div class="board">${s.ranking.map((d, i) => `<div class="placing"><b>${i + 1}</b>${host ? `<canvas data-ranked="${i}"></canvas>` : ""}<span>${name(d.author)}</span><strong>${d.table} б.</strong><small>${(d.share / 200).toFixed(1)}%</small></div>`).join("")}</div></section>`;
+ <p>${top !== s.ranking[0] ? (s.ranking[0].alreadyQualified ? "Лидер уже в финале. Проходит следующий подходящий соперник." : "Лидеры уже встречались. В финале будет новая пара.") : shared ? (top.share === s.ranking[1].share ? "Лидер определён жребием" : "При равенстве баллов решает доля голосов") : "За победу — 3 балла, за ничью — 1"}</p>
+ <div class="board">${s.ranking.map((d, i) => `<div class="placing ${d.qualified ? "pass" : ""}"><b>${i + 1}</b>${host ? `<canvas data-ranked="${i}"></canvas>` : ""}<span>${name(d.author)}${host ? "" : " · №" + d.collection}</span><strong>${d.table} б.</strong><small>${(d.share / 200).toFixed(1)}%</small></div>`).join("")}</div></section>`;
 }
 function jokeText(text) {
   return `<q class="${text.length > 75 ? "long" : ""}">${esc(text)}</q>`;

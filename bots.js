@@ -41,6 +41,46 @@ const lines = [
   "Не гладить против шерсти",
   "Здесь был пресс",
   "Отпуск внутри",
+  "Мне только спросить",
+  "Осуждаю, но участвую",
+  "Мой адвокат в отпуске",
+  "Стыдно будет завтра",
+  "Всё по любви к скидкам",
+  "Чужой среди трезвых",
+  "Выход есть, я проверял",
+  "Работаю за комплименты",
+  "Я не подарок, я кэшбэк",
+  "Сдачи не надо",
+  "Кто здесь крайний?",
+  "Лицо по подписке",
+  "У мамы я один такой",
+  "Люблю до зарплаты",
+  "Примерно человек",
+  "Флиртую по ГОСТу",
+  "Ну и кто тут взрослый?",
+  "Ваш бывший оптимист",
+  "Отпуск за свой стыд",
+  "Хожу по тонкому льду",
+  "Почти без пробега",
+  "Нельзя просто так взять",
+  "В меру бесполезен",
+  "Пока всё идёт не так",
+  "Последний нормальный",
+  "Вышел из чата красиво",
+  "Режим инкогнито",
+  "На свидание с диваном",
+  "Шуметь после десяти",
+  "Без меня не начинайте",
+  "Не будите во мне HR",
+  "Святой на полставки",
+  "Трезвость не предлагать",
+  "Всё уходит на терапию",
+  "Беру вину на вынос",
+  "Мне бы ваши проблемы",
+  "Держи меня семеро",
+  "Чек в кармане",
+  "Не кантовать",
+  "Вообще-то я начальство",
 ];
 const replies = [
   [
@@ -153,6 +193,46 @@ const shapes = [
     ".kkkkk",
     "..k..k",
   ],
+  "..k... ..kk.. ..kck. .kccck kccccc kkkkkk kwkwkw kwwwww .kkkkk".split(" "),
+  ".....k ....kc ...kcc ..kcck .kcckc kcckcc .kkccc ...kcc ....kc .....k".split(
+    " ",
+  ),
+  "..kkkk .kwwww kwwkkk kwkccc kwkcwk kwkccc kwwkkk .kwwww ..kkkk".split(" "),
+  "...kk. ..kcck ..kcck .kcccc kccccc kckkkc .kccck ..kccc ...kkk".split(" "),
+  ".....k ....kw ...kww ..kwww .kwwww kwwwww kkkkww ...kww ...kcc ...kkk".split(
+    " ",
+  ),
+  ".k.... kck... kck..k kck.kc kckkcc kccccc .kcccc .kkkkk".split(" "),
+  ".kkkkk kccccc kkkkkk kwwwww kwkkkw kwwwww kccccc .kkkkk".split(" "),
+  "....kk ...kcw ..kcww .kcwwc kcwwcc kccccc .kkkkk ..kwwk ...kkk".split(" "),
+  "..k..k .kckkc kccccc kckccc kccckk .kcccc ..kkcc ....kk".split(" "),
+  ".....k ....kk ...kkk .kkccc kcckkk kwkwww kckwww .kkccc ...kkk".split(" "),
+  ".kkkkk kwwwww kwwkkk kwkccc kwkcww kwkccc kwwkkk kwwwww .kkkkk".split(" "),
+  "...kkk ..kccc .kcckk .kckww kcckww kcckww .kcckk ..kccc ...kkk".split(" "),
+  "..kk.. .kcck. .kcck. ..kk.. .kwwkk kwwwww kwwkkw kccccc .kkkkk".split(" "),
+  "...kkk .kkccc kwwccc .kkccc ..kccc ...kkk ...kwk ...kwk ...kkk".split(" "),
+  ".....k .....k ..kkkk .kwwww kwwkkk kwwkkc .kwwww ..kkkk ...kck".split(" "),
+  "..kkkk ..kccc ..kccc .kcccc kccccc kcckkk kccccc .kkkkk ...kk.".split(" "),
+  "..k... .kkk.. kccckk kcccww .kkkww ...kww ...kww ...kcc ...kkk".split(" "),
+  ".....k ...kkk .kkccc kccckk kccccc .kkccc ...kkk .....k".split(" "),
+  "....kk ..kkww .kccww kcccww kcccww .kccww ..kkww ....kk".split(" "),
+  "...... .kkkkk kccccc kwkkkw kwwkww kwwwww .kkkkk ..kc.k ..kk.k".split(" "),
+  ".....k ...kkc .kkccc kcckcc kccccc kckccc .kkccc ...kkc .....k".split(" "),
+  "....k. ...kck ..kcck .kccck kkkkkk kwwwww kwwkww .kwwww ..kkkk".split(" "),
+  "...kkk ..kwww .kwwww kwwccw kwwccw .kwwww ..kwww ...kkk".split(" "),
+  ".k...k kck.kc kckkcw kccccc kccccc .kcccc ..kkkk ..k..k".split(" "),
+  "....kk ...kww ...kww ....kk ..kkkk .kcccc kccccc kcckkk .kkkkk".split(" "),
+  ".kkkkk .kwwww .kwwww kkkkkk kccccc .kkkkk ..kwww ..kwkw ..kkkk".split(" "),
+  "..kkkk .kcccc .kckcc .kcccc ..kkkk ...kww ...kww ...kww ...kkk".split(" "),
+  "....kk ...kcc ..kccc .kckck kccccc kkkkkk kwckwc kccccc .kkkkk".split(" "),
+  "....kk ....kw ....kw .kkkkw kccccw kcckww .kkwww ...kkk".split(" "),
+  "..k..k .kckkc kccccc .kccck ..kkkw ..kwww ..kwwk ..kwww ...kkk".split(" "),
+  "..kkkk .kwwww kwkcck kwkcck kwwwww .kkkkk ..kcck ..kcck ...kkk".split(" "),
+  ".....k ....kc ...kcc .kkccc kccccc kckckk kccccc .kkkkk".split(" "),
+  ".kk... kwwk.. kwwk.k .kk.kc ..kkkk .kwwww kwwkkw kwwwww .kkkkk".split(" "),
+  ".....k .....k .kk..k kcckkk kccccc .kkccc ...kww ...kww ...kkk".split(" "),
+  "...kkk ..kccc .kcccc kcckkk .kcccc ..kccc ...kkk ....kw ....kk".split(" "),
+  "..k... ..kk.. ..kck. .kccck kccccc kwkwkw kwwwww .kkkkk".split(" "),
 ];
 function sprite(i) {
   const rows = shapes[i % shapes.length];
@@ -176,20 +256,31 @@ function sprite(i) {
   );
   return "data:image/png;base64," + PNG.sync.write(png).toString("base64");
 }
+// Shared reserve for bot turns and empty hands, persisted with the room.
+function reserve(s, kind) {
+  const isArt = kind === "art",
+    n = isArt ? shapes.length : lines.length;
+  const bag = ((s.used ??= {})["bot" + kind] ??= []);
+  if (!bag.length) {
+    for (let i = 0; i < n; i++) bag.push(i);
+    for (let i = n - 1; i > 0; i--) {
+      const j = rand(i + 1);
+      [bag[i], bag[j]] = [bag[j], bag[i]];
+    }
+  }
+  const i = bag.pop();
+  return isArt ? sprite(i) : lines[i];
+}
 function move(s, p) {
   switch (s.phase) {
     case "write":
       return p.tasks.map((i) => answer(s.questions[i], p, s));
     case "paint":
-      return [
-        sprite(p.i + s.round * 7),
-        sprite(p.i + s.round * 7 + 3),
-        sprite(p.i + s.round * 7 + 6),
-      ];
-    case "lines":
-      return [0, 1, 2].map(
-        (n) => lines[(3 * p.i + n + 11 * s.round) % lines.length],
+      return Array.from({ length: s.round === 2 ? 1 : 3 }, () =>
+        reserve(s, "art"),
       );
+    case "lines":
+      return Array.from({ length: 5 }, () => reserve(s, "lines"));
     case "make":
       return {
         a: rand(p.hand.art.length),
@@ -206,4 +297,4 @@ function move(s, p) {
     }
   }
 }
-module.exports = { botName, move };
+module.exports = { botName, move, reserve };
