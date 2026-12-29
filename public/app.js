@@ -8,8 +8,15 @@ const esc = (x) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const join = new URLSearchParams(location.search).get("join");
-const host = !join && ["localhost", "127.0.0.1"].includes(location.hostname);
-const socket = io({ auth: { host, key: localStorage.dimKey } });
+const fragment = new URLSearchParams(location.hash.slice(1));
+const invite = fragment.get("invite"),
+  admin = fragment.get("admin");
+const watch = !!invite && fragment.has("watch");
+const host =
+  watch || (!join && ["localhost", "127.0.0.1"].includes(location.hostname));
+const socket = io({
+  auth: { host, watch, invite, admin, key: watch ? null : localStorage.dimKey },
+});
 const stages = ["Обычный", "18+", "Без тормозов"],
   games = ["Вброс", "Шмот"];
 const colors = [
@@ -32,6 +39,7 @@ let s,
   pen = "#171421";
 document.body.className = host ? "tv" : "phone";
 function act(type, value) {
+  if (watch) return;
   socket.emit("action", { seq: s.seq, type, value });
 }
 function send(value) {
@@ -51,7 +59,7 @@ function button(text, fn, cls = "", off = false) {
   );
 }
 function control(text, type, value, cls = "", off = false) {
-  return button(text, "act('" + type + "'," + value + ")", cls, off);
+  return button(text, "act('" + type + "'," + value + ")", cls, off || watch);
 }
 function name(i) {
   return i === -1 ? "Бип" : esc(s.players[i].name);
@@ -71,6 +79,15 @@ function people(remove = false) {
 function icon(i) {
   return `<svg viewBox="0 0 160 160" aria-hidden="true"><g stroke="#171421" stroke-width="5" stroke-linejoin="round">${i ? '<path fill="#9cdfff" d="M56 24Q80 52 104 24L155 47 137 90 116 81 116 148 44 148 44 81 23 90 5 47Z"/>' : '<path fill="#d3fc51" d="M80 5 94 33 126 13 123 49 157 55 130 81 154 111 117 112 121 150 88 130 65 157 55 125 20 141 32 102 3 92 30 68 10 39 48 42 46 8 68 30Z"/>'}<path fill="#171421" d="M56 82 Q80 94 105 74 Q89 130 56 82Z"/><path d="M62 59v9m27-12v9" stroke-width="10" stroke-linecap="round"/></g></svg>`;
 }
+async function copyInvite() {
+  const url = links[ip].url;
+  try {
+    await navigator.clipboard.writeText(url);
+    $("copyInvite").textContent = "Ссылка скопирована ✓";
+  } catch {
+    prompt("Скопируйте приглашение", url);
+  }
+}
 function lobby() {
   const link = links[ip],
     ok = s.players.length >= 3 && s.players.every((p) => p.online);
@@ -79,8 +96,8 @@ function lobby() {
  ${s.game ? '<p>Рисуем один раз. Два блока по три коллекции. Лучшая футболка каждого блока выходит в гранд-финал. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Анекдоты категории Б и лёгкие намёки", "Свидания, вечеринки и шутки на грани", "Чёрный юмор и откровенные темы · 18+"][s.level] + "</p>" + personalSwitch()}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
- <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код</p>
- ${link ? '<img alt="Вход в комнату" src="' + link.qr + '"><p>' + esc(link.url) + "</p>" : ""}
+ <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>${link?.online ? "Сканируй QR или открой приглашение<br>из любой сети" : "Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код"}</p>
+ ${link ? '<img alt="Вход в комнату" src="' + link.qr + '">' + (link.online ? '<button id="copyInvite" class="primary wide" onclick="copyInvite()">Скопировать приглашение</button>' : "<p>" + esc(link.url) + "</p>") : ""}
  ${links.length > 1 ? '<select aria-label="Сеть" onchange="ip=+this.value;render()">' + links.map((l, i) => '<option value="' + i + '" ' + (i === ip ? "selected" : "") + ">" + new URL(l.url).hostname + "</option>").join("") + "</select>" : ""}
  ${link?.url.includes("127.0.0.1") ? "<p>Подключите компьютер к сети и перезапустите сервер</p>" : ""}</section></div>`;
 }
@@ -286,15 +303,29 @@ function finish() {
 }
 function render() {
   let html;
-  if (s.phase === "join")
+  if (s.phase === "join") {
     html =
       '<section class="box"><span class="tag">' +
       games[s.game] +
       " · " +
       (s.game ? "3–8 игроков" : stages[s.level]) +
       '</span><h1>Твоё прозвище?</h1><form onsubmit="enter(event)"><input id="nick" required maxlength="16" placeholder="Например, Граф Хруст"><button class="primary wide">Войти　→</button></form><p id="error"></p></section>';
-  else if (s.phase === "locked")
-    html = "<h2>Игра уже идёт</h2>Заходи в следующую партию";
+    if (s.phase === "join" && invite)
+      html += button(
+        "Открыть общий экран",
+        "location.hash+='&watch=1';location.reload()",
+        "wide",
+      );
+  } else if (s.phase === "locked")
+    html =
+      "<h2>Игра уже идёт</h2>Заходи в следующую партию" +
+      (invite
+        ? button(
+            "Открыть общий экран",
+            "location.hash+='&watch=1';location.reload()",
+            "wide",
+          )
+        : "");
   else if (s.phase === "lobby")
     html = host
       ? lobby()
@@ -377,7 +408,7 @@ function update() {
   $("tools").innerHTML =
     (playing ? '<span id="clock">' + s.left + "</span> " : "") +
     (s.owner && playing ? control("Ⅱ Пауза", "pause", 0) : "") +
-    (host && playing
+    (host && !watch && playing
       ? control("Ⅱ Пауза", "pause", 0) +
         button("Далее →", "if(confirm('Завершить этап досрочно?'))act('next')")
       : host
@@ -403,7 +434,7 @@ function update() {
         .map((p) => name(p.i))
         .join(", ") || "Игра приостановлена") +
       "</p><p>Для возврата откройте игру в том же браузере</p>" +
-      (host || s.owner
+      ((host && !watch) || s.owner
         ? (s.players.some((p) => !p.online)
             ? s.players.filter((p) => p.online).length >= 2
               ? control("Играть без выбывших", "skip", 0, "primary")
@@ -474,6 +505,13 @@ socket.on("tick", (t) => {
   if (t === 1 && $("pad") && !s.paused) commit();
   if (host) sound.tick(t);
   updateMeter(t);
+});
+socket.on("connect_error", (err) => {
+  if (err.message === "invite") {
+    $("veil").hidden = false;
+    $("veil").innerHTML =
+      "<h2>Нужно приглашение</h2><p>Открой полную ссылку от ведущего или отсканируй QR-код.</p>";
+  }
 });
 socket.on("disconnect", () => {
   if (host) sound.stop();

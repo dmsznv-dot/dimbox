@@ -1,11 +1,12 @@
 {
   "name": "dimbox",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "",
   "main": "server.js",
   "scripts": {
     "test": "node --test",
-    "start": "node server.js"
+    "start": "node server.js",
+    "online": "node server.js --online --open"
   },
   "repository": {
     "type": "git",
