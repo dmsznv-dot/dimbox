@@ -17,7 +17,8 @@ const sound = (() => {
   async function music(v) {
     const ticket = ++request;
     const title =
-      v.phase === "drum"
+      v.phase === "drum" ||
+      (!v.game && ["reveal", "vote", "result"].includes(v.phase))
         ? null
         : v.phase === "end" || v.phase === "lobby"
           ? "carnival"
@@ -215,6 +216,20 @@ const sound = (() => {
       hit(t, 0.34, 0.55);
       hit(t + 0.8, 0.45, 0.6);
     }
+    if (!game && phase === "vote") {
+      tone(65, t, 0.32, 0.095, "triangle");
+      tone(72, t + 0.16, 0.42, 0.09, "triangle");
+    }
+    if (!game && phase === "result" && state.duel.some((d) => d.count)) {
+      const count = state.duel.some((d) => d.bonus) ? 95 : 52;
+      for (let i = 0; i < count; i++)
+        hit(
+          t + 0.35 + i * 0.023 + Math.random() * 0.06,
+          0.17 * (1 - i / count) + 0.03,
+          0.12,
+          900 + Math.random() * 2400,
+        );
+    }
     if (phase === "result")
       for (let j = 0; j < 8; j++)
         tone(70 + j * 2, t + 0.42 + j * 0.105, 0.12, 0.064);
@@ -241,6 +256,11 @@ const sound = (() => {
     sync(v) {
       const old = state;
       state = v;
+      if (bus && v.phase === "reveal" && v.shown > old?.shown && !v.paused) {
+        const t = ctx.currentTime;
+        hit(t, 0.16, 0.12, 1600);
+        tone(53 + v.shown * 3, t, 0.23, 0.12, "triangle", 66 + v.shown);
+      }
       if (v.paused) stop();
       else play();
       if (

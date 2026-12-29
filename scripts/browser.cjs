@@ -36,9 +36,13 @@ const proc = spawn(process.execPath, ["server.js"], {
       ),
     );
     const [h, ...ps] = pages;
+    const errors = [];
     pages.forEach((p) => {
       p.setDefaultTimeout(3500);
-      p.on("pageerror", (e) => console.log(e.message));
+      p.on("pageerror", (e) => {
+        console.log(e.message);
+        errors.push(e.message);
+      });
     });
     await h.addInitScript(() => {
       const Base = window.AudioContext;
@@ -153,7 +157,7 @@ const proc = spawn(process.execPath, ["server.js"], {
       await h.waitForFunction(() => !s.paused);
       await h.waitForFunction(() => window.signal());
       let reloaded = false;
-      for (let n = 0; n < 70; n++) {
+      for (let n = 0; n < 130; n++) {
         let { phase, seq } = await h.evaluate(() => s);
         console.log(phase, seq);
         if (
@@ -165,6 +169,13 @@ const proc = spawn(process.execPath, ["server.js"], {
           });
         if (phase === "end") {
           if (game) {
+            assert.ok(
+              await h.evaluate(
+                () =>
+                  s.gallery.length === s.players.length * 2 &&
+                  s.gallery.every((d) => d.appearances === 2),
+              ),
+            );
             assert.equal(await h.locator(".exhibit").count(), 2);
             assert.equal(await h.locator(".worn").count(), 0);
           }
@@ -179,9 +190,50 @@ const proc = spawn(process.execPath, ["server.js"], {
           await h.screenshot({ path: temp + "/party.png" });
           break;
         }
-        if (["intro", "scores", "drum"].includes(phase)) {
+        if (
+          ["intro", "scores", "drum", "standings", "reveal"].includes(phase)
+        ) {
+          if (phase === "standings") {
+            assert.ok(
+              await h.evaluate(
+                () =>
+                  s.ranking.length === s.players.length &&
+                  s.ranking.every((d) => d.table <= 6),
+              ),
+            );
+            await h.screenshot({
+              path: temp + "/ranking.png",
+              animations: "disabled",
+            });
+          }
+          if (phase === "reveal") {
+            assert.ok(
+              await h.evaluate(
+                () =>
+                  s.duel.every((d) => !d.text) &&
+                  !s.duel.some((d) => d.author != null),
+              ),
+            );
+            if (
+              !game &&
+              (await h.evaluate(() => s.index === 0 && s.round === 1))
+            ) {
+              await h.waitForFunction(() => s.shown === 1, null, {
+                timeout: 5000,
+              });
+              assert.ok(
+                await h.evaluate(
+                  () => !!s.duel[0].text && s.duel[1].text === null,
+                ),
+              );
+              await h.screenshot({
+                path: temp + "/joke.png",
+                animations: "disabled",
+              });
+            }
+          }
           if (!solo) await h.evaluate(() => act("next"));
-          await h.waitForFunction((i) => s.seq !== i, seq, { timeout: 7000 });
+          await h.waitForFunction((i) => s.seq !== i, seq, { timeout: 24000 });
           continue;
         }
         for (const p of ps) await p.waitForFunction((i) => s.seq === i, seq);
@@ -214,9 +266,21 @@ const proc = spawn(process.execPath, ["server.js"], {
               await h.evaluate(() => s.duel.reduce((n, d) => n + d.count, 0)),
             );
           }
-          if (game) {
+          if (!game) {
+            if (await h.evaluate(() => s.index === s.total - 1))
+              await h.waitForFunction(() =>
+                [...document.querySelectorAll(".receipt strong")].every(
+                  (e) => Number(e.textContent) === Number(e.dataset.total),
+                ),
+              );
+            await h.screenshot({
+              path:
+                temp + "/comedy" + (await h.evaluate(() => s.round)) + ".png",
+              animations: "disabled",
+            });
+          } else {
             await h.waitForSelector(".votes span");
-            await h.waitForSelector(".reveal canvas");
+            await h.waitForSelector(".reveal canvas, .tied canvas");
             assert.equal(await h.locator(".cast").count(), 0);
             assert.ok(
               await h.evaluate(() => {
@@ -278,7 +342,11 @@ const proc = spawn(process.execPath, ["server.js"], {
                 await input.fill(
                   game
                     ? "Слишком крутой для обычной футболки " + i
-                    : "Шутка " + i,
+                    : [
+                        "А можно зарплату в пельменях?",
+                        "Мам, я в телевизоре!",
+                        "Я вообще-то за хлебом вышел",
+                      ][i],
                 );
               await p.click("form button");
             } else if (phase === "vote")
@@ -333,6 +401,7 @@ const proc = spawn(process.execPath, ["server.js"], {
       await ps[0].locator("#stage .primary").click();
       await h.waitForFunction(() => s.phase === "lobby");
     }
+    assert.deepEqual(errors, []);
   } finally {
     await b.close();
   }

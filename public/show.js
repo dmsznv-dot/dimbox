@@ -62,7 +62,80 @@ const banter = {
     "Два чемпиона. Одна корона!",
   ],
 };
+const stagesOfShow = [
+  "",
+  "Первая коллекция",
+  "Вторая коллекция",
+  "Лига победителей",
+  "Второй шанс",
+  "Гранд-финал",
+];
 function lineFor(v) {
+  if (v.game && v.phase === "intro")
+    return [
+      "",
+      "Сначала каждой футболке — свой выход!",
+      "Знакомим зал со второй коллекцией!",
+      "Две дуэли на дизайн. Лидер идёт в финал!",
+      "Всё с нуля! Ещё один билет в финал!",
+      "Две лиги. Один чемпион. Решает зал!",
+    ][v.round];
+  if (!v.game) {
+    const pick = (a) => a[(v.seq - (v.index || 0) * 2) % a.length];
+    if (v.phase === "drum")
+      return pick([
+        "Кому достанется золотой микрофон?",
+        "И пусть весь зал услышит…",
+        "Комик вечера — это…",
+      ]);
+    if (v.phase === "reveal")
+      return pick([
+        "Открываем микрофон!",
+        "Так, минуточку…",
+        "Сцену нашим комикам!",
+        "Вопрос из зала!",
+        "Набрали воздуха…",
+      ]);
+    if (v.phase === "vote")
+      return pick([
+        "Кто вас рассмешил?",
+        "Зал, выбирайте!",
+        "Чья шутка зашла?",
+        "Голосуем!",
+      ]);
+    if (v.phase === "result") {
+      const d = v.duel[v.winner];
+      if (!d)
+        return v.duel.some((d) => d.count)
+          ? pick(["Зал раскололся пополам!", "Ничья! Никто не уступил."])
+          : "В зале подозрительно тихо…";
+      if (d.majority) return "Больше половины зала! Ещё двести сверху!";
+      if (d.bonus)
+        return pick([
+          "Весь зал стоя!",
+          "Ни одного голоса против!",
+          "Вот это разнос!",
+        ]);
+      if (d.text.trim().split(/\s+/).length === 1)
+        return "Одним словом. А как попал!";
+      if (v.round === 3) return "Последний микрофон вечера!";
+      return pick([
+        "Эту шутку забираю домой!",
+        "Слышите? Это успех!",
+        "Есть контакт с залом!",
+        "Вот это поворот!",
+        "Так и запишем!",
+      ]);
+    }
+    if (v.phase === "write" && v.round < 3)
+      return pick([
+        "Две шутки. И ни одной репетиции!",
+        "Сначала смешно себе. Потом проверим на зале!",
+        "Внутреннего критика оставьте в гардеробе!",
+        "Сегодня можно шутить без разрешения!",
+      ]);
+  }
+
   const pool = banter[v.phase];
   if (v.phase === "intro")
     return v.game
@@ -97,11 +170,18 @@ function subtitleWords() {
     .join(" ");
 }
 function expression() {
-  if (s.phase === "drum")
+  if (
+    s.phase === "drum" ||
+    (!s.game && s.phase === "result" && s.winner === -1)
+  )
     return '<g fill="#a8fefa" stroke="none"><circle cx="92" cy="99" r="13"/><circle cx="147" cy="99" r="13"/></g><ellipse class="mouth" cx="120" cy="133" rx="9" ry="12" fill="#ffb5d3" stroke="none"/>';
   if (["paint", "lines", "lobby"].includes(s.phase))
     return '<path d="M75 100 Q87 86 100 100" fill="none" stroke="#c6ff74" stroke-width="8"/><rect x="139" y="86" width="17" height="28" rx="8" fill="#c6ff74" stroke="none"/>';
-  if (s.phase === "scores" || s.round === 3)
+  if (
+    s.phase === "scores" ||
+    s.round === 3 ||
+    (!s.game && s.phase === "result")
+  )
     return '<path fill="#ffe664" stroke="none" d="M90 76L97 91 113 94 100 106 103 122 90 114 75 122 79 105 67 94 83 91Z M149 76L156 91 172 94 159 106 162 122 149 114 134 122 138 105 126 94 142 91Z"/>';
   if (s.phase === "make")
     return '<path fill="#fe92d9" stroke="#fe92d9" d="M70 90H170L161 111H137L120 95 102 111H81Z"/>';
@@ -194,10 +274,23 @@ function interlude() {
         "Удваиваем очки за голос",
         "Один вопрос на всех · 300 очков за голос",
       ];
-  const [title, subtitle] =
+  let [title, subtitle] =
     s.phase === "intro"
       ? [s.round === 3 ? "Финал!" : "Раунд " + s.round, info[s.round - 1]]
       : cues[s.phase];
+  if (s.phase === "intro" && s.game) {
+    title = stagesOfShow[s.round];
+    subtitle = [
+      "",
+      "У каждой работы есть второй шанс",
+      "Завершаем первые показы",
+      "3 балла за победу, 1 за ничью. Лидер выходит в финал.",
+      "Счёт в лиге с нуля. Лидер выходит в финал.",
+      "Победителя выбирает зал",
+    ][s.round];
+  }
+  if (!s.game && s.phase === "intro")
+    title = ["", "Открытый микрофон", "Двойной гонорар", "На бис!"][s.round];
   const finalists =
     s.phase === "scores"
       ? [...s.players].sort((a, b) => b.score - a.score)
@@ -227,12 +320,17 @@ function telecast(html) {
       html +
       '<footer class="musicCredits">Музыка · Kevin MacLeod (incompetech.com) · Carnivale Intrigue, Lagoa v1, Leblon, Suvaco do Cristo · <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Сведение и перекодирование для DIMBOX</footer>'
     );
-  if (phase === "end") return html;
+  if (phase === "end" || phase === "standings") return html;
+  if (!s.game && ["reveal", "vote", "result"].includes(phase))
+    return '<div class="meter"><div id="progress"></div></div>' + html;
+
   if (cues[phase] && !["intro", "drum", "scores"].includes(phase)) {
     let [heading, detail] = cues[phase];
+    if (phase === "write")
+      heading = s.round === 3 ? "Последняя шутка" : "Пишем шутки!";
     if (phase === "write" && s.round === 3)
       detail = "Один ответ. Рассмеши всех!";
-    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : "Раунд " + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
+    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : (s.game ? "Раунд " : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
   return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (scene && s.game) ? "" : cast()}`;
@@ -245,8 +343,14 @@ function updateMeter(t) {
   $("progress").classList.toggle("urgent", t <= 5 && lengths[s.phase] >= 20);
 }
 function mountShow() {
+  if (s.phase === "reveal") revealLines();
   if (!host) return;
   updateMeter(s.left);
+  if (s.phase === "standings")
+    document
+      .querySelectorAll("[data-ranked]")
+      .forEach((el) => drawShirt(el, s.ranking[el.dataset.ranked].shirt));
+
   document.querySelectorAll(".exhibit").forEach((el) => {
     const d = s.gallery.find((x) => String(x.id) === el.dataset.exhibit);
     if (d) drawShirt(el, d.shirt);
@@ -271,14 +375,16 @@ function mountShow() {
     const add = Number(el.dataset.add);
     if (!add) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      el.textContent = el.dataset.total;
+      el.textContent = (el.closest(".receipt") ? "+" : "") + el.dataset.total;
       return;
     }
     let start = performance.now() + 400;
     function count(t) {
       if (!el.isConnected) return;
       const k = Math.max(0, 1 - (t - start) / 1150);
-      el.textContent = el.dataset.total - Math.round(add * Math.min(1, k) ** 3);
+      el.textContent =
+        (el.closest(".receipt") ? "+" : "") +
+        (el.dataset.total - Math.round(add * Math.min(1, k) ** 3));
       if (k > 0) requestAnimationFrame(count);
     }
     requestAnimationFrame(count);
@@ -374,4 +480,78 @@ function applyFilter(i) {
   document
     .querySelectorAll(".filters button")
     .forEach((el, k) => el.classList.toggle("on", i === k));
+}
+
+function standings() {
+  const top = s.ranking[0];
+  const shared = top.table === s.ranking[1].table;
+  return `<section class="league"><small>${stagesOfShow[s.round]} · итоги</small><h2>В гранд-финале — ${name(top.author)}!</h2>
+ <p>${shared ? (top.share === s.ranking[1].share ? "Лидер определён жребием" : "При равенстве баллов решает доля голосов") : "За победу — 3 балла, за ничью — 1"}</p>
+ <div class="board">${s.ranking.map((d, i) => `<div class="placing"><b>${i + 1}</b>${host ? `<canvas data-ranked="${i}"></canvas>` : ""}<span>${name(d.author)}</span><strong>${d.table} б.</strong><small>${(d.share / 200).toFixed(1)}%</small></div>`).join("")}</div></section>`;
+}
+function jokeText(text) {
+  return `<q class="${text.length > 75 ? "long" : ""}">${esc(text)}</q>`;
+}
+function revealLines() {
+  s.duel.forEach((d, i) => {
+    const slot = $("joke" + i);
+    if (slot && d.text != null && slot.classList.contains("secret")) {
+      slot.classList.remove("secret");
+      slot.querySelector(".jokeLine").innerHTML = jokeText(d.text);
+    }
+  });
+}
+function comedyStage() {
+  const result = s.phase === "result",
+    reveal = s.phase === "reveal";
+  const crowd = host
+    ? `<div class="compere">${presenter()}<p>${subtitleWords()}</p></div><div class="audience" aria-hidden="true">${Array.from({ length: 22 }, (_, i) => `<i style="--lift:${[12, 0, 20, 6, 9, 16, 2][i % 7]}px;--wait:-${(i * 0.17) % 1}s"></i>`).join("")}</div>`
+    : "";
+  const status = result
+    ? s.winner === -1
+      ? "Ничья"
+      : "Аплодисменты!"
+    : reveal
+      ? "Слушаем ответы"
+      : host
+        ? '<span id="ballots">' + ballotText() + "</span>"
+        : s.done
+          ? s.choice != null
+            ? "Голос принят"
+            : "Твоя шутка на сцене. Голосует зал."
+          : s.round === 3
+            ? "Выбирай чужую шутку"
+            : "За кого ты?";
+  const cards = s.duel
+    .map((d, i) => {
+      const pick = !host && !result && !reveal && !s.done && !s.mine[i];
+      const winner = result && i === s.winner;
+      const cls =
+        "answer punch " +
+        (reveal ? "secret " : "") +
+        (winner ? "star " : "") +
+        (i === s.choice ? "picked" : "");
+      const label = String.fromCharCode(1040 + i);
+      const body = `<span class="letter">${label}</span><div class="jokeLine">${reveal ? '<span class="dots">● ● ●</span>' : jokeText(d.text)}</div>
+ ${
+   result
+     ? `<div class="receipt"><span class="byline"><b style="background:${colors[d.author]}">${esc(faces[d.author])}</b> ${name(d.author)}</span><span>${d.count} × ${d.rate}${d.bonus ? " + " + d.bonus + (d.majority ? " за большинство" : " за единогласие") : ""}</span><strong data-total="${d.points}" data-add="${d.points}">+${d.points}</strong></div><i class="laughBar" style="--pct:${
+         (100 * d.count) /
+         Math.max(
+           1,
+           s.duel.reduce((n, x) => n + x.count, 0),
+         )
+       }%"></i>`
+     : !reveal && s.mine?.[i]
+       ? "<small>Твой ответ</small>"
+       : ""
+ }`;
+      return pick
+        ? button(body, "send(" + i + ")", cls)
+        : `<div id="joke${i}" class="${cls}">${body}</div>`;
+    })
+    .join("");
+  return `<section class="club ${s.round === 3 ? "encore" : ""} ${result ? "settled" : ""}" style="--cols:${s.duel.length >= 7 ? 4 : s.duel.length === 3 || s.duel.length > 4 ? 3 : 2}">
+ <div class="clubLine"><b>ВБРОС</b><span>${s.round === 3 ? "На бис" : "Сет " + s.round + " · " + (s.index + 1) + "/" + s.total}</span><strong>${status}</strong></div>
+ <h2>${esc(s.question)}</h2><div class="answers">${cards}</div>${crowd}</section>`;
 }
