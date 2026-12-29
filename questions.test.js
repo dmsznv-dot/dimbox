@@ -7,12 +7,13 @@ const {
   hints,
   personalHints,
   finals,
+  darkFinals,
 } = require("./questions");
 test("Все завязки уникальны, имя встречается только в персональных и ровно один раз", () => {
-  const ordinary = [...lists.flat(), ...hints.flat(), ...finals];
+  const ordinary = [...lists.flat(), ...hints.flat(), ...finals, ...darkFinals];
   const named = [...personal.flat(), ...personalHints.flat()];
   const bank = [...ordinary, ...named];
-  assert.equal(bank.length, 264);
+  assert.equal(bank.length, 276);
   assert.equal(new Set(bank).size, bank.length);
   for (const q of ordinary) assert.doesNotMatch(q, /@/);
   for (const q of named) assert.equal(q.split("@").length, 2);
@@ -77,3 +78,12 @@ for (const [level, period] of [8, 6, 5].entries()) {
     },
   );
 }
+
+test("Тёмные финалы доступны только в режиме «Без тормозов»", () => {
+  const room = { level: 2, used: {} };
+  for (const level of [2, 0, 1, 2]) {
+    room.level = level;
+    const deck = level === 2 ? darkFinals : finals;
+    for (let i = 0; i < 24; i++) assert.ok(deck.includes(draw(room, true)));
+  }
+});
