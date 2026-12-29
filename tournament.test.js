@@ -98,3 +98,12 @@ test("Тот же рисунок со сдвигом считается повт
     c = line(0, 0xff3333ff);
   assert.deepEqual(require("./tournament").distinctArt([a, b, c]), [a, c]);
 });
+test("Победители показов имеют приоритет, а финал всегда у разных авторов", () => {
+  const items = [
+    { id: "a", block: 2, author: 0, support: 6, wins: 1, points: 600 },
+    { id: "b", block: 2, author: 1, support: 4, wins: 0, points: 400 },
+    { id: "c", block: 2, author: 2, support: 3, wins: 1, points: 300 },
+  ];
+  assert.equal(qualify(items, 2, { author: 0 }).id, "c");
+  assert.equal(qualify(items.slice(0, 2), 2, { author: 0 }).id, "b");
+});

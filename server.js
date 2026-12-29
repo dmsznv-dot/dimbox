@@ -34,6 +34,10 @@ const server = http.createServer((req, res) => {
     "/music.js": "text/javascript",
     "/show.css": "text/css",
     "/app.js": "text/javascript",
+    "/lobster-latin.woff2": "font/woff2",
+    "/lobster-cyrillic.woff2": "font/woff2",
+    "/pangolin-latin.woff2": "font/woff2",
+    "/pangolin-cyrillic.woff2": "font/woff2",
     "/style.css": "text/css",
   }[path];
   if (!type || !hosts.includes(req.headers.host?.split(":")[0]))
@@ -315,6 +319,23 @@ function tally() {
       if (s.round < 7) entry.points = d.points;
     }
     if (win) player(win.author).outfit = win.shirt;
+    if (s.round < 7) {
+      const block = Math.ceil(s.round / 3);
+
+      const previous = s.finalists[0];
+      win.route =
+        win.author === previous?.author
+          ? "Автор уже в финале"
+          : tournament.qualify(
+                s.gallery.filter((d) => d.block !== block || d.points != null),
+                block,
+                previous,
+              ).id === win.id
+            ? s.index === s.total - 1 && s.round % 3 === 0
+              ? "Выход в финал"
+              : "Лидер блока " + block
+            : "Победа на показе";
+    }
     if (s.round === 7) {
       const champ = s.gallery.find((g) => g.id === win.id);
       s.gallery = [champ, ...s.gallery.filter((d) => d !== champ)];
@@ -322,7 +343,7 @@ function tally() {
     }
   } else if (max) for (const d of top) s.best.push({ ...d, q: s.question });
   if (s.game && s.round === 7) return phase("drum", 4);
-  phase("result", s.game ? 3 : 8);
+  phase("result", s.game ? 4 : 8);
 }
 function deal() {
   if (s.round === 1)
@@ -359,6 +380,7 @@ function advance() {
     case "scores":
       return round();
     case "drum":
+      if (s.game && s.duel?.length) return phase("result", 5);
       return phase("end", 0);
 
     case "write":
@@ -418,6 +440,7 @@ function advance() {
     case "vote":
       return tally();
     case "result":
+      if (s.game && s.round === 7) return phase("end", 0);
       if (++s.index < s.total) return vote();
       if (s.game && [3, 6].includes(s.round)) {
         const selected = tournament.qualify(
@@ -456,7 +479,7 @@ function shirt(p, x) {
       writer: line.by,
       c: x.c,
       f: x.f,
-      y: x.y,
+      y: 0,
     };
 }
 function submit(p, x) {

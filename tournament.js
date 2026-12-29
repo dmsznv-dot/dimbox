@@ -28,7 +28,8 @@ function qualify(gallery, block, previous) {
       totals.get(b.author) - totals.get(a.author) ||
       a.seed - b.seed,
   );
-  const winner = entries.find((d) => d.author !== previous?.author);
+  const eligible = entries.filter((d) => d.author !== previous?.author);
+  const winner = eligible.find((d) => d.wins) || eligible[0];
   return {
     id: winner.id,
     author: winner.author,

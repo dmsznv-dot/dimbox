@@ -1,3 +1,5 @@
+for (const font of ["Lobster", "Pangolin"])
+  document.fonts.load("24px " + font, "Яa").catch(() => {});
 const $ = (id) => document.getElementById(id);
 const esc = (x) =>
   String(x)
@@ -181,14 +183,26 @@ function submitText(e) {
 }
 function runway() {
   const d = s.duel[s.winner];
-  return `<section class="reveal from${s.winner}">
- <div class="laurels"><small>${s.resolution || (s.round === 7 ? "Победа в гранд-финале" : "Победа на показе")}</small></div>
- <div class="victoryPair"><canvas class="shirt" id="shirt${s.winner}"></canvas>
- <div class="designer"><h2>${name(d.author)}</h2>${contestant(s.players[d.author])}</div></div>
- <div class="quickComment">${presenter()}<p>${subtitleWords()}</p></div></section>`;
+  return `<div class="verdict">${faceOff(true)}<section class="reveal from${s.winner}">
+ <div class="laurels"><small>${(s.round === 7 ? "Чемпион" : d.route || "Победа на показе") + (s.resolution ? " · " + s.resolution : "")}</small></div>
+ <div class="victoryPair"><canvas class="shirt" id="heroShirt"></canvas>
+ <div class="designer"><small>Автор сборки</small><h2>${name(d.author)}</h2>${contestant(s.players[d.author])}</div></div>
+ <div class="quickComment">${presenter()}<p>${subtitleWords()}</p></div></section></div>`;
 }
-function faceOff() {
-  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 7 ? "Битва чемпионов" : s.duel.length === 3 ? "Выбор из трёх" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
+function slot(d, i, result) {
+  const lost = result && i !== s.winner;
+  const badges = result
+    ? d.voters
+        .map(
+          (v, j) =>
+            `<b style="--ink:${colors[v]};--delay:${j * 55}ms">${name(v)}</b>`,
+        )
+        .join("")
+    : "";
+  return `<article class="look ${result ? (lost ? "cut" : "survivor") : ""}"><canvas class="shirt" id="shirt${i}"></canvas>${lost ? `<canvas class="shirt scrap" data-copy="${i}"></canvas><em></em>` : ""}${result ? `<div class="pins">${badges}</div><strong class="stamp">${lost ? "В галерею" : "★ Победа"} · ${d.count}</strong>` : ""}</article>`;
+}
+function faceOff(result = false) {
+  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 7 ? "Финал · блок 1 против блока 2" : s.duel.length === 3 ? "Выбор из трёх" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${result ? "Голоса раскрыты" : ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((d, i) => slot(d, i, result)).join("")}<i>VS</i></div></section>`;
 }
 function battle() {
   const result = s.phase === "result";
@@ -337,6 +351,12 @@ function render() {
   else if (s.phase === "lobby") html += photoControls();
   $("stage").innerHTML = html;
   mountShow();
+  if ($("heroShirt")) {
+    drawShirt($("heroShirt"), s.duel[s.winner].shirt);
+    document
+      .querySelectorAll("[data-copy]")
+      .forEach((el) => drawShirt(el, s.duel[el.dataset.copy].shirt));
+  }
   if ($("pad")) setupPad();
   if (!host && !s.done && ["paint", "write", "lines", "make"].includes(s.phase))
     restoreDraft();
@@ -400,7 +420,7 @@ function update() {
     return;
   }
   if (key === last && host && s.phase !== "lobby") {
-    if ($("ballots")) $("ballots").textContent = ballotText();
+    if (s.ballots && $("ballots")) $("ballots").textContent = ballotText();
     if ($("readyTotal")) {
       $("readyTotal").textContent = readyText();
       document.querySelectorAll(".contestant").forEach((el, i) => {
@@ -588,24 +608,18 @@ function commit() {
 }
 function make() {
   model = { a: 0, l: 0, c: 0, f: 0, y: 0 };
+  const arrows = (key, label, n) =>
+    `<div class="flip ${key}"><button aria-label="Назад · ${label}" onclick="cycle('${key}',${n},-1)" ${n < 2 ? "disabled" : ""}>‹</button><button aria-label="Вперёд · ${label}" onclick="cycle('${key}',${n},1)" ${n < 2 ? "disabled" : ""}>›</button></div>`;
   return (
     title() +
-    `<section class="studio"><canvas class="shirt" id="preview"></canvas><div class="rack" aria-label="Принты">${s.hand.art.map((art, i) => `<button data-a="${i}" onclick="choose('a',${i})"><img src="${art.src}" alt="Принт ${i + 1}"></button>`).join("")}</div></section>
-    <div class="strip" aria-label="Слоганы">${s.hand.lines.map((l, i) => `<button data-l="${i}" onclick="choose('l',${i})">${esc(l.text)}</button>`).join("")}</div>` +
+    `<section class="fitting"><small id="artCount"></small><div class="carousel"><canvas class="shirt" id="preview"></canvas>${arrows("a", "принт", s.hand.art.length)}${arrows("l", "слоган", s.hand.lines.length)}</div><small id="lineCount"></small>
+  <div class="typefaces">${["КАПС", "Lobster", "Комикс"].map((label, i) => `<button data-f="${i}" onclick="model.f=${i};preview()">${label}</button>`).join("")}</div></section>` +
     palette(colors.slice(0, 6), "fabric") +
-    '<div class="actions">' +
-    button("Шрифт ↻", "cycle('f',3)") +
-    button("Сдвиг ↕", "model.y=model.y===1?-1:model.y+1;preview()") +
-    "</div>" +
     button("На подиум →", "send(model)", "wide primary")
   );
 }
-function choose(k, i) {
-  model[k] = i;
-  preview();
-}
-function cycle(key, n) {
-  model[key] = (model[key] + 1) % n;
+function cycle(key, n, step) {
+  model[key] = (model[key] + n + step) % n;
   preview();
 }
 function fabric(i) {
@@ -613,12 +627,14 @@ function fabric(i) {
   preview();
 }
 function preview() {
-  for (const k of ["a", "l"])
-    document
-      .querySelectorAll("[data-" + k + "]")
-      .forEach((el) =>
-        el.setAttribute("aria-pressed", Number(el.dataset[k]) === model[k]),
-      );
+  $("artCount").textContent = `Принт · ${model.a + 1} из ${s.hand.art.length}`;
+  $("lineCount").textContent =
+    `Слоган · ${model.l + 1} из ${s.hand.lines.length}`;
+  document
+    .querySelectorAll("[data-f]")
+    .forEach((el) =>
+      el.setAttribute("aria-pressed", +el.dataset.f === model.f),
+    );
   document
     .querySelectorAll(".swatch")
     .forEach((el, i) => el.classList.toggle("selected", i === model.c));
@@ -695,10 +711,15 @@ function drawShirt(canvas, t, print = false) {
       fabricShape(ctx, colors[t.c], artwork, t.y);
     }
   }
+  if (t.f && document.fonts.status === "loading")
+    document.fonts.ready.then(() => {
+      if (img.naturalWidth) renderImage();
+    });
   if (img.complete && img.naturalWidth) renderImage();
   else img.addEventListener("load", renderImage, { once: true });
 }
-function save(i, print) {
+async function save(i, print) {
+  await document.fonts.ready;
   const canvas = document.createElement("canvas");
   drawShirt(canvas, s.gallery[i].shirt, print);
   const link = document.createElement("a");
@@ -756,11 +777,11 @@ document.addEventListener("click", () => {
 });
 
 function lettering(ctx, t) {
-  const words = t.text.trim().split(/\s+/);
+  const words = (t.f === 0 ? t.text.toUpperCase() : t.text).trim().split(/\s+/);
   const family = [
     "900 SIZEpx Arial",
-    "italic bold SIZEpx Georgia",
-    "bold SIZEpx monospace",
+    "SIZEpx Lobster",
+    'bold SIZEpx "Comic Sans MS", Pangolin, cursive',
   ][t.f];
   let rows, size;
   for (size = 36; size >= 8; size--) {

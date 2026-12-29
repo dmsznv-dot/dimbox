@@ -307,7 +307,7 @@ function move(s, p) {
         l: rand(p.hand.lines.length),
         c: rand(6),
         f: rand(3),
-        y: rand(3) - 1,
+        y: 0,
       };
     case "vote": {
       const options = s.duel

@@ -67,7 +67,10 @@ function lineFor(v) {
     return "Первый билет в финал! Дальше играем из запаса.";
   if (v.game && v.phase === "result") {
     const d = v.duel[v.winner];
-    if (v.resolution) return "Монетка выбрала подиум!";
+    if (v.resolution)
+      return v.resolution.includes("жребий")
+        ? "Монетка выбрала подиум!"
+        : "Решили голоса с показа!";
     if (d.bonus)
       return [
         "Даже соперники хотят такую!",
@@ -168,7 +171,7 @@ function lineFor(v) {
   return pool[(v.seq + v.round * 2 || v.seq) % pool.length];
 }
 function delivery(v) {
-  let time = 0.12;
+  let time = v.game && v.phase === "result" ? 2.03 : 0.12;
   return lineFor(v)
     .split(/ +/)
     .filter(Boolean)
@@ -319,7 +322,7 @@ function interlude() {
   if (s.phase === "intro" && s.game) {
     return `<section class="announce brief"><small>Шмот · правила</small><h1>Шесть футболок.<br>Один чемпион.</h1>
     <p>Нарисуй до шести принтов и придумай слоганы. Собирай футболки из чужих идей и голосуй. За свою тоже можно!</p>
-    <p>Из каждой тройки показов в финал выходит самая популярная работа. В финале встречаются два разных автора.</p>
+    <p>У каждой футболки один показ. Из каждого блока в финал выходит лидер по голосам. В финале — два разных автора!</p>
     <strong>Дар рисования не нужен. Дар убеждения пригодится.</strong></section>`;
   }
   if (!s.game && s.phase === "intro")

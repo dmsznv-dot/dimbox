@@ -401,6 +401,16 @@ let proc = boot();
               animations: "disabled",
             });
           } else {
+            assert.equal(
+              await h.locator(".pins b").count(),
+              await h.evaluate(() => s.duel.reduce((n, d) => n + d.count, 0)),
+            );
+            if (await h.evaluate(() => s.round === 7)) {
+              await h.waitForTimeout(875);
+              await h.screenshot({ path: temp + "/pins.png" });
+              await h.waitForTimeout(265);
+              await h.screenshot({ path: temp + "/slice.png" });
+            }
             await h.waitForSelector(".quickComment .mc");
             assert.equal(await h.locator(".receipts").count(), 0);
             await h.waitForSelector(".reveal canvas, .tied canvas");
@@ -505,13 +515,17 @@ let proc = boot();
                   [...s.hand.art, ...s.hand.lines].every((a) => a.by !== s.me),
                 ),
               );
-              await p.click('[data-a="1"]');
+              await p.click(".flip.a button:last-child");
               const line = await p.evaluate(() =>
                 Math.min(1, s.hand.lines.length - 1),
               );
-              await p.click('[data-l="' + line + '"]');
+              if (line) await p.click(".flip.l button:last-child");
+              await p.click('[data-f="1"]');
               assert.ok(
-                await p.evaluate((l) => model.a === 1 && model.l === l, line),
+                await p.evaluate(
+                  (l) => model.f === 1 && model.a === 1 && model.l === l,
+                  line,
+                ),
               );
               await p.screenshot({
                 path: temp + "/studio.png",
