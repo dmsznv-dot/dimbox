@@ -21,7 +21,7 @@ jobs:
       - name: Package host
         run: |
           mkdir dist
-          cp -R public node_modules server.js online.js bots.js questions.js tournament.js package*.json README.md dist/
+          cp -R Online.command public node_modules server.js online.js bots.js questions.js tournament.js package*.json README.md dist/
           rm -rf dist/node_modules/.bin
       - uses: actions/upload-artifact@v4
         with:

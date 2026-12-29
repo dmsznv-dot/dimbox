@@ -22,22 +22,55 @@ function access() {
 // Bind the game first, so a busy port can never publish an unrelated app.
 function tunnel(local, ready) {
   const child = spawn(
-    "cloudflared",
-    ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", local],
-    { stdio: ["ignore", "ignore", "pipe"] },
+    "ssh",
+    [
+      "-F",
+      process.platform === "win32" ? "NUL" : "/dev/null",
+      "-o",
+      "IdentityAgent=none",
+      "-o",
+      "IdentityFile=none",
+      "-o",
+      "IdentitiesOnly=yes",
+      "-o",
+      "UserKnownHostsFile=.room-known-hosts",
+      "-o",
+      "StrictHostKeyChecking=accept-new",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "ExitOnForwardFailure=yes",
+      "-o",
+      "ServerAliveInterval=20",
+      "-o",
+      "ServerAliveCountMax=3",
+      "-R",
+      "80:127.0.0.1:" + new URL(local).port,
+      "nokey@localhost.run",
+      "--",
+      "--output",
+      "json",
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
   );
-  let log = "",
-    started = false;
-  child.stderr.on("data", (buf) => {
-    log = (log + buf.toString()).slice(-8192);
-    const url = log.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/)?.[0];
-    if (!started && url) {
+  let started = false;
+  const lines = require("node:readline").createInterface({
+    input: child.stdout,
+  });
+  lines.on("line", (line) => {
+    if (started) return;
+    const domain = line.match(/\b[a-z0-9-]+(?:\.app)?\.lhr\.life\b/i)?.[0];
+    if (domain) {
       started = true;
-      ready(url);
+      ready("https://" + domain);
     }
   });
+  child.stderr.on("data", (data) => {
+    if (/failed|error|denied|timed out|closed/i.test(data.toString()))
+      console.error("SSH:", data.toString().slice(0, 200));
+  });
   child.on("error", () => {
-    console.error("Установите cloudflared и повторите запуск.");
+    console.error("Установите OpenSSH и повторите запуск.");
     process.exit(1);
   });
   child.on("exit", () => {
