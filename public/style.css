@@ -317,7 +317,7 @@ select {
 canvas {
   display: block;
   max-width: 100%;
-  touch-action: none;
+  touch-action: auto;
   margin: auto;
 }
 #pad {

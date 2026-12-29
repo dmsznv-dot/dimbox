@@ -8,64 +8,24 @@ function opening(order, round) {
   for (let i = 0; i < ids.length; i += 2) pairs.push(ids.slice(i, i + 2));
   return pairs;
 }
-function seed(gallery) {
-  for (const author of new Set(gallery.map((d) => d.author))) {
-    const entries = gallery
-      .filter((d) => d.author === author)
-      .sort(
-        (a, b) => b.wins - a.wins || b.support - a.support || a.seed - b.seed,
-      );
-    entries.forEach((d, i) => (d.group = i < 2 ? 5 : 6));
-  }
-}
-function compatible(a, b) {
-  return a.author !== b.author && a.opponent !== b.id && b.opponent !== a.id;
-}
-// Two entries per designer. Each vertex excludes at most its sibling and
-// its qualifier opponent. With 6+ vertices a Hamiltonian cycle always exists.
-function league(entries, previous = []) {
-  const path = [entries[0]],
-    rest = new Set(entries.slice(1));
-  function close() {
-    const a = path.at(-1);
-    if (!rest.size) return compatible(a, path[0]);
-    const options = [...rest].filter((b) => compatible(a, b));
-    const degree = (b) => [...rest].filter((c) => compatible(b, c)).length;
-    options.sort((a, b) => degree(a) - degree(b));
-    for (const b of options) {
-      rest.delete(b);
-      path.push(b);
-      if (close()) return true;
-      path.pop();
-      rest.add(b);
-    }
-    return false;
-  }
-  if (!close()) throw Error("Некорректный состав лиги");
-  const pairs = path.map((d, i) => [d.id, path[(i + 1) % path.length].id]);
-  // Rotate the cycle away from the last qualifying duel.
-  const start = pairs.findIndex((pair) =>
-    pair.every((id) => !previous.includes(id)),
+// Both finalists get the highest ranked eligible print from their portfolio.
+function finalPair(gallery, players) {
+  const ranked = [...gallery].sort(
+    (a, b) => b.support - a.support || b.wins - a.wins || a.seed - b.seed,
   );
-  if (start > 0) pairs.push(...pairs.splice(0, start));
-  const odd = pairs.filter((_, i) => i % 2);
-  // Start the second pass away from both shirts in the last duel.
-  return [...pairs.filter((_, i) => !(i % 2)), ...odd];
-}
-function finalist(entries, first) {
-  return ranking(entries).find((d) => !first || compatible(first, d));
-}
-function record(entry, points, count, total) {
-  entry.table += points;
-  entry.share += total ? Math.round((10000 * count) / total) : 0;
-  entry.appearances++;
-}
-function ranking(entries) {
-  return [...entries].sort(
-    (a, b) => b.table - a.table || b.share - a.share || a.seed - b.seed,
+  const leaders = [...players].sort(
+    (a, b) =>
+      b.score - a.score ||
+      ranked.findIndex((d) => d.author === a.i) -
+        ranked.findIndex((d) => d.author === b.i),
   );
+  const first = ranked.find((d) => d.author === leaders[0].i);
+  const other = ranked.find(
+    (d) => d.author === leaders[1].i && d.id !== first.opponent,
+  );
+  return [first.id, other.id];
 }
-module.exports = { opening, league, record, ranking, seed, finalist };
+module.exports = { opening, finalPair };
 
 // Give each asset to at most one designer per collection. Unchosen cards
 // return to the pool for the next collection; printed ones are retired.

@@ -30,6 +30,7 @@ const proc = spawn(process.execPath, ["server.js"], {
     const pages = await Promise.all(
       (solo ? [0, 1] : [0, 1, 2, 3]).map((i) =>
         b.newPage({
+          hasTouch: !!i,
           viewport: i
             ? { width: 390, height: 844 }
             : { width: 1380, height: 840 },
@@ -183,12 +184,12 @@ const proc = spawn(process.execPath, ["server.js"], {
             assert.ok(
               await h.evaluate(
                 () =>
-                  s.gallery.length === s.players.length * 4 &&
+                  s.gallery.length === s.players.length * 6 &&
                   new Set(s.gallery.map((d) => d.shirt.src)).size ===
                     s.gallery.length &&
                   new Set(s.gallery.map((d) => d.shirt.text)).size ===
                     s.gallery.length &&
-                  s.gallery.every((d) => d.appearances === 2),
+                  s.gallery.every((d) => d.opponent),
               ),
             );
             assert.equal(await h.locator(".exhibit").count(), 2);
@@ -205,22 +206,14 @@ const proc = spawn(process.execPath, ["server.js"], {
           await h.screenshot({ path: temp + "/party.png" });
           break;
         }
-        if (
-          ["intro", "scores", "drum", "standings", "reveal"].includes(phase)
-        ) {
-          if (phase === "standings") {
+        if (["intro", "scores", "drum", "reveal"].includes(phase)) {
+          if (phase === "intro") {
+            await ps[0].waitForSelector(".announce");
             assert.ok(
-              await h.evaluate(
-                () =>
-                  s.ranking.length === s.players.length * 2 &&
-                  s.ranking.filter((d) => d.qualified).length === 1 &&
-                  s.ranking.every((d) => d.table <= 6),
+              !(await ps[0].locator(".announce").innerText()).includes(
+                "undefined",
               ),
             );
-            await h.screenshot({
-              path: temp + "/ranking.png",
-              animations: "disabled",
-            });
           }
           if (phase === "reveal") {
             assert.ok(
@@ -258,6 +251,43 @@ const proc = spawn(process.execPath, ["server.js"], {
         if (phase === "vote") {
           if (game) {
             assert.equal(await h.locator(".cast").count(), 0);
+            const phone = ps[0];
+            await phone.screenshot({
+              path: temp + "/choice.png",
+              animations: "disabled",
+            });
+            assert.ok(
+              await phone.evaluate(
+                () =>
+                  document
+                    .querySelectorAll(".answer")[1]
+                    .getBoundingClientRect().bottom <=
+                  document.querySelector("#cheers").getBoundingClientRect().top,
+              ),
+            );
+            if (await h.evaluate(() => s.round === 1 && s.index === 0)) {
+              await phone.setViewportSize({ width: 320, height: 480 });
+              const box = await phone.locator("#shirt0").boundingBox();
+              const session = await phone.context().newCDPSession(phone);
+              for (const offset of [0, 20, 45, 75, 95]) {
+                await session.send("Input.dispatchTouchEvent", {
+                  type: offset ? "touchMove" : "touchStart",
+                  touchPoints: [
+                    {
+                      x: box.x + box.width / 2,
+                      y: box.y + box.height * 0.7 - offset,
+                    },
+                  ],
+                });
+              }
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchEnd",
+                touchPoints: [],
+              });
+              await phone.waitForFunction(() => window.scrollY > 5 && !s.done);
+              await session.detach();
+              await phone.setViewportSize({ width: 390, height: 844 });
+            }
             for (const p of ps)
               if (await p.evaluate(() => s.mine.some(Boolean)))
                 assert.equal(await p.locator("button.answer").count(), 2);
@@ -310,6 +340,11 @@ const proc = spawn(process.execPath, ["server.js"], {
             await h.waitForSelector(".votes span");
             await h.waitForSelector(".reveal canvas, .tied canvas");
             assert.equal(await h.locator(".cast").count(), 0);
+            await h.waitForSelector(".designer .celebrating");
+            if (await h.evaluate(() => s.round === 7)) {
+              await h.waitForTimeout(900);
+              await h.screenshot({ path: temp + "/win.png" });
+            }
             assert.ok(
               await h.evaluate(() => {
                 const total = s.players.length;
@@ -392,7 +427,7 @@ const proc = spawn(process.execPath, ["server.js"], {
               const quota = await p.evaluate(() => s.quota);
               assert.equal(
                 quota,
-                await p.evaluate(() => (s.round === 1 ? 3 : 1)),
+                await p.evaluate(() => (s.round === 1 ? 6 : 0)),
               );
               for (let art = 0; art < quota; art++) {
                 await p.waitForFunction((q) => s.completed === q, art);

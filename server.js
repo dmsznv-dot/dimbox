@@ -89,7 +89,26 @@ const player = (i) => s.players[i];
 const ready = (p) => p.input != null || (s.phase === "vote" && !eligible(p));
 const eligible = (p) =>
   s.game || s.round === 3 || !s.duel?.some((d) => d.author === p.i);
-const quota = () => (s.round === 2 ? 1 : 3);
+const quota = () => 6;
+function showStage(round) {
+  if (round === 7)
+    return {
+      title: "Гранд-финал",
+      detail: "Два лидера по очкам. Чемпиона выбирает зал!",
+    };
+  return {
+    title: "Коллекция " + round + " из 6",
+    detail:
+      [
+        "Сразу шесть принтов на всю игру. Потом пишем слоганы!",
+        "Новая подборка из запаса. Сразу к сборке!",
+        "Третий выход! Ещё одна футболка из запаса.",
+        "Половина позади. В финал идут два лидера по очкам!",
+        "Осталось две сборки. Ещё можно догнать лидеров!",
+        "Последняя сборка перед финалом!",
+      ][round - 1] || "Собери футболку из чужих идей!",
+  };
+}
 function view(c) {
   const p = self(c),
     host = c.data.host;
@@ -136,6 +155,7 @@ function view(c) {
     personal: s.personal !== false,
     special: !!s.special,
     quota: quota(),
+    stage: game && round ? showStage(round) : undefined,
     duration: s.duration,
     resolution: phase === "result" ? s.resolution : null,
     done: p && ready(p),
@@ -143,18 +163,6 @@ function view(c) {
   if (phase === "write" && p) v.tasks = p.tasks.map((i) => s.questions[i]);
   if (phase === "paint" && p) v.completed = p.savedArt?.length || 0;
   if (phase === "make" && p) v.hand = p.hand;
-  if (phase === "standings")
-    v.ranking = leagueRanking().map((d) => ({
-      qualified: d.id === s.champs.at(-1),
-      collection: Number(d.id.split("-")[0]),
-      alreadyQualified:
-        s.round === 6 &&
-        s.gallery.find((g) => g.id === s.champs[0]).author === d.author,
-      author: d.author,
-      table: d.table,
-      share: d.share,
-      shirt: host ? d.shirt : undefined,
-    }));
   if (phase === "reveal") {
     v.question = question;
     v.index = index;
@@ -211,23 +219,16 @@ function round() {
   phase("intro", 4);
 }
 function beginRound() {
-  if (s.game && s.round >= 5) {
-    if (s.round === 5) tournament.seed(s.gallery);
-    s.schedule =
-      s.round === 7
-        ? [s.champs]
-        : tournament.league(
-            shuffle(s.gallery.filter((g) => g.group === s.round)),
-            s.duel?.map((d) => d.id),
-          );
+  if (s.game && s.round === 7) {
+    s.schedule = [tournament.finalPair(s.gallery, s.players)];
     s.total = s.schedule.length;
     return vote();
   }
   const n = s.players.length;
   if (s.game) {
-    if (s.round >= 3) return deal();
+    if (s.round > 1) return deal();
     for (const p of s.players) p.savedArt = [];
-    return phase("paint", quota() * 60);
+    return phase("paint", quota() * 45);
   }
   s.total = s.round === 3 ? 1 : n;
   const order = shuffle(s.players);
@@ -237,24 +238,12 @@ function beginRound() {
   order.forEach((p, i) => (p.tasks = s.round === 3 ? [0] : [i, (i + 1) % n]));
   phase("write", s.round === 3 ? 65 : 105);
 }
-function leagueRanking() {
-  return tournament.ranking(s.gallery.filter((d) => d.group === s.round));
-}
 function vote() {
   if (s.game) {
     s.duel = shuffle(s.schedule[s.index]).map((id) => ({
       ...s.gallery.find((d) => d.id === id),
     }));
-    s.question = [
-      "",
-      "Первый показ",
-      "Второй показ",
-      "Третий показ",
-      "Четвёртый показ",
-      "Премьер-лига",
-      "Второй шанс",
-      "Гранд-финал",
-    ][s.round];
+    s.question = showStage(s.round).title;
     return phase("vote", s.round === 7 ? 22 : 16);
   }
   s.question = s.questions[s.index];
@@ -272,9 +261,7 @@ function tally() {
     const supporters = votes.filter((p) => p.input === i);
     if (s.game) d.voters = supporters.map((p) => p.i);
     d.count = supporters.length;
-    d.rate = s.game
-      ? [0, 100, 100, 100, 100, 150, 150, 250][s.round]
-      : 100 * s.round;
+    d.rate = s.game ? (s.round === 7 ? 250 : 100) : 100 * s.round;
     d.points = d.count * d.rate;
     const p = player(d.author);
     if (
@@ -305,14 +292,9 @@ function tally() {
   s.resolution = null;
   let win = top[0];
   if (s.game && top.length > 1) {
-    if (s.round === 5 || s.round === 6) {
-      s.resolution = "Ничья · по 1 баллу в лиге";
-      win = null;
-    } else {
-      const gap = s.round === 7 ? top[0].share - top[1].share : 0;
-      s.resolution = gap ? "По доле голосов в лиге" : "Ничья · жребий";
-      win = gap ? (gap > 0 ? top[0] : top[1]) : shuffle(top)[0];
-    }
+    const gap = s.round === 7 ? top[0].support - top[1].support : 0;
+    s.resolution = gap ? "По голосам на показе" : "Ничья · жребий";
+    win = gap ? (gap > 0 ? top[0] : top[1]) : shuffle(top)[0];
   }
   s.winner = win && (s.game || top.length === 1) ? s.duel.indexOf(win) : -1;
   if (s.game) {
@@ -320,24 +302,14 @@ function tally() {
       const entry = s.gallery.find((g) => g.id === d.id);
       entry.support += d.count;
       entry.wins += Number(d === win);
-      if (s.round <= 4)
+      if (s.round < 7)
         entry.opponent = s.duel.find((other) => other.id !== d.id).id;
-      else if (s.round < 7)
-        tournament.record(
-          entry,
-          !win ? 1 : d === win ? 3 : 0,
-          d.count,
-          votes.length,
-        );
-      d.table = entry.table;
-      d.group = entry.group;
     }
     if (win) player(win.author).outfit = win.shirt;
     if (s.round === 7) {
       const champ = s.gallery.find((g) => g.id === win.id);
       s.gallery = [champ, ...s.gallery.filter((d) => d !== champ)];
       award(player(win.author), "Дом моды");
-      if (champ.group === 6) award(player(win.author), "Камбэк вечера");
     }
   } else if (max) for (const d of top) s.best.push({ ...d, q: s.question });
   phase("result", s.game ? 7 : 8);
@@ -351,7 +323,7 @@ function deal() {
   const reserve = (kind) => bots.reserve(s, kind);
   tournament.deal(
     shuffle(s.players),
-    shuffle(s.art).sort((a, b) => b.round - a.round),
+    shuffle(s.art),
     s.gallery,
     "art",
     reserve,
@@ -372,7 +344,7 @@ function advance() {
       return beginRound();
     case "reveal":
       return phase("vote", s.round === 3 ? 30 : 20);
-    case "standings":
+
     case "scores":
       return round();
     case "drum":
@@ -389,22 +361,15 @@ function advance() {
       );
       return vote();
     case "paint":
-      const old = s.round === 2 ? s.art.filter((a) => a.round === 1) : [];
-      s.art = old.concat(
-        ps.flatMap((p) =>
-          (p.input || p.savedArt || []).map((src) => ({
-            src,
-            by: p.i,
-            round: s.round,
-          })),
-        ),
+      s.art = ps.flatMap((p) =>
+        (p.input || p.savedArt || []).map((src) => ({ src, by: p.i })),
       );
       if (s.round === 1 && new Set(s.art.map((a) => a.by)).size < 2) {
         s.duration = s.left = 20;
         return;
       }
       s.art = tournament.distinctArt(s.art);
-      if (s.round === 2) return deal();
+
       for (const p of ps) p.savedLines = [];
       return phase("lines", 90);
     case "lines":
@@ -423,9 +388,7 @@ function advance() {
           id: s.round + "-" + p.i,
           support: 0,
           wins: 0,
-          table: 0,
-          share: 0,
-          appearances: 0,
+
           shirt: p.input || shirt(p, { a: 0, l: 0, c: 0, f: 0, y: 0 }),
         })),
       );
@@ -433,7 +396,7 @@ function advance() {
         d.seed = s.seeds.pop();
         s.gallery.push(d);
       });
-      if (s.round === 3) {
+      if ([3, 5].includes(s.round)) {
         const last = s.order.at(-1);
         s.order = shuffle(s.order);
         if (s.order.at(-1) === last) s.order.unshift(s.order.pop());
@@ -447,11 +410,6 @@ function advance() {
       return tally();
     case "result":
       if (++s.index < s.total) return vote();
-      if (s.game && [5, 6].includes(s.round)) {
-        const first = s.gallery.find((d) => d.id === s.champs[0]);
-        s.champs.push(tournament.finalist(leagueRanking(), first).id);
-        return phase("standings", 8);
-      }
       if (s.round < (s.game ? 7 : 3)) return phase("scores", 6);
       s.best.sort((a, b) => b.count - a.count);
       return phase("drum", 4);
@@ -693,10 +651,10 @@ io.on("connection", async (c) => {
         s.players.every(online)
       ) {
         s.round = 0;
-        s.champs = [];
+
         s.order = shuffle(s.players.map((p) => p.i));
         s.seeds = shuffle(
-          Array.from({ length: 4 * s.players.length }, (_, i) => i),
+          Array.from({ length: 6 * s.players.length }, (_, i) => i),
         );
         s.best = [];
         round();

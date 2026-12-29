@@ -233,6 +233,28 @@ const shapes = [
   ".....k .....k .kk..k kcckkk kccccc .kkccc ...kww ...kww ...kkk".split(" "),
   "...kkk ..kccc .kcccc kcckkk .kcccc ..kccc ...kkk ....kw ....kk".split(" "),
   "..k... ..kk.. ..kck. .kccck kccccc kwkwkw kwwwww .kkkkk".split(" "),
+  "....kk ...kcw ..kccw .kcccw kkkkkk kwwwww .kkkkk ...kwk ...kwk ....kk".split(
+    " ",
+  ),
+  "...kkk ..kwww ..kckc ..kwww .kcccc kcccck kkccck ..kkkk".split(" "),
+  "...kkk ..kccc .kcccc kcckkc kcckwk kcckkc .kcccc ..kccc ...kkk".split(" "),
+  ".kkkkk .kwwww .kwwww ..kccc ..kccc ..kccc .kwwww .kkkkk".split(" "),
+  ".k.... kck... kck... kckkkk kccccc kckwkc kccccc .kkkkk".split(" "),
+  ".....k ....kc ...kcc ..kccc .kccck kcccww .kccck ..kccc ...kcc ....kc".split(
+    " ",
+  ),
+  "..kk.. .kcck. .kcck. ..kk.. ..kckk ..kccc .kcckc kccccc .kkkkk".split(" "),
+  "..kkkk ..kwkw ..kwkw kkkkkk kccccc kckccc kccccc kkkkkk".split(" "),
+  ".....k .kk..k kcckkk kccckw kccckw .kkkcc ....kk".split(" "),
+  "....kk ...kcc ..kckk ..kccw ..kccw .kcccc kccccc kckckc .kkkkk".split(" "),
+  ".kkk.. kccck. kccckk .kckcc .kckcc .kckcc kccckk .kkk..".split(" "),
+  ".....k ....kc ..kkkc .kwwcc kwwkcc kwwccc .kcccc ..kkkk".split(" "),
+  ".kkkkk kwwwww kwwwww kkkkkk .kcckk .kcckk .kcckk .kcccc .kkkkk".split(" "),
+  "...kkk ..kwww .kwckc kwcccc .kwckc ..kwww ...kkk ...kck ..kkck".split(" "),
+  "....kk ...kww ..kwww .kwwwk kwwwkc kwwkcc kwkccc kkcccc .kkkkk".split(" "),
+  ".kkk.. kccck. kcwcwk kccckc .kkkcc ...kcc ...kkk".split(" "),
+  "...kk. ..kwwk .kwwww .kkkkk ..kccc ..kwkw ..kccc ..kkkk".split(" "),
+  ".....k ..kkkc .kcccc kckkkc .kccck ..kkkc ...kkk".split(" "),
 ];
 function sprite(i) {
   const rows = shapes[i % shapes.length];
@@ -260,7 +282,7 @@ function sprite(i) {
 function reserve(s, kind) {
   const isArt = kind === "art",
     n = isArt ? shapes.length : lines.length;
-  const bag = ((s.used ??= {})["bot" + kind] ??= []);
+  const bag = ((s.used ??= {})["bot09" + kind] ??= []);
   if (!bag.length) {
     for (let i = 0; i < n; i++) bag.push(i);
     for (let i = n - 1; i > 0; i--) {
@@ -276,9 +298,7 @@ function move(s, p) {
     case "write":
       return p.tasks.map((i) => answer(s.questions[i], p, s));
     case "paint":
-      return Array.from({ length: s.round === 2 ? 1 : 3 }, () =>
-        reserve(s, "art"),
-      );
+      return Array.from({ length: 6 }, () => reserve(s, "art"));
     case "lines":
       return Array.from({ length: 5 }, () => reserve(s, "lines"));
     case "make":
