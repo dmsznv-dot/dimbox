@@ -298,9 +298,9 @@ function move(s, p) {
     case "write":
       return p.tasks.map((i) => answer(s.questions[i], p, s));
     case "paint":
-      return Array.from({ length: 6 }, () => reserve(s, "art"));
+      return Array.from({ length: 7 }, () => reserve(s, "art"));
     case "lines":
-      return Array.from({ length: 5 }, () => reserve(s, "lines"));
+      return Array.from({ length: 7 }, () => reserve(s, "lines"));
     case "make":
       return {
         a: rand(p.hand.art.length),

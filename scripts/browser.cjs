@@ -502,12 +502,19 @@ let proc = boot();
               );
               for (let art = 0; art < quota; art++) {
                 await p.waitForFunction((q) => s.completed === q, art);
+                await p.locator(".palette button.swatch").nth((i * 3 + art) % 14).click();
                 const r = await p.locator("#pad").boundingBox();
-                await p.mouse.move(r.x + 50, r.y + 80);
+                await p.mouse.move(r.x + 40 + art * 15, r.y + 60 + i * 20);
                 await p.mouse.down();
-                await p.mouse.move(r.x + 195, r.y + 220, { steps: 10 });
+                await p.mouse.move(r.x + 210 - art * 10, r.y + 230, { steps: 10 });
                 await p.mouse.up();
-                await p.click(".primary");
+                await p
+                  .locator(
+                    art === quota - 1
+                      ? ".paintActions button:last-child"
+                      : ".paintActions .primary",
+                  )
+                  .click();
               }
             } else if (phase === "make") {
               assert.ok(

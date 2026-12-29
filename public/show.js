@@ -91,9 +91,9 @@ function lineFor(v) {
       "Где мой размер?",
     ][(v.round + v.index) % 6];
   }
-  if (v.game && v.phase === "make" && v.round === 4)
+  if (v.game && v.phase === "make" && v.split && v.round === v.split + 1)
     return "Второй блок! Снова в бой, всё из запаса!";
-  if (v.game && v.phase === "make" && v.round === 6)
+  if (v.game && v.phase === "make" && v.rounds > 1 && v.round === v.rounds)
     return "Последний показ перед финалом!";
   if (v.special && v.phase === "intro")
     return "Про своих! Каждый сегодня станет героем шутки!";
@@ -304,10 +304,11 @@ function shirtStandings() {
 }
 function qualifier() {
   const f = s.finalists[0];
-  return `<section class="tickets"><small>Шмот · половина игры</small><h1>Три коллекции позади!</h1>
+  const left = Math.max(1, (s.rounds || 6) - (s.split || 3));
+  return `<section class="tickets"><small>Шмот · половина игры</small><h1>Половина игры позади!</h1>
  <div class="ticketRow"><article style="--team:${colors[f.author]}"><strong>В финале</strong><canvas data-ticket="0"></canvas><h2>${name(f.author)}</h2></article>
  <div class="halfScore"><small>Общий счёт</small>${shirtStandings()}</div></div>
- <p>Ещё три коллекции из запаса. Отбор начинается с нуля!</p></section>`;
+ <p>Впереди ещё ${left} ${left === 1 ? "коллекция" : left < 5 ? "коллекции" : "коллекций"} из запаса. Отбор начинается с нуля!</p></section>`;
 }
 function interlude() {
   const info = [
@@ -320,9 +321,9 @@ function interlude() {
       ? [s.round === 3 ? "Финал!" : "Раунд " + s.round, info[s.round - 1]]
       : cues[s.phase];
   if (s.phase === "intro" && s.game) {
-    return `<section class="announce brief"><small>Шмот · правила</small><h1>Шесть футболок.<br>Один чемпион.</h1>
-    <p>Нарисуй до шести принтов и придумай слоганы. Собирай футболки из чужих идей и голосуй. За свою тоже можно!</p>
-    <p>У каждой футболки один показ. Из каждого блока в финал выходит лидер по голосам. В финале — два разных автора!</p>
+    return `<section class="announce brief"><small>Шмот · правила</small><h1>Свои принты.<br>Один чемпион.</h1>
+    <p>Рисуйте принты и пишите слоганы сколько успеете — в игру пойдут только ваши работы, без подмен!</p>
+    <p>Собираем до шести коллекций из чужих идей. Если материалов меньше, число коллекций сократится автоматически.</p>
     <strong>Дар рисования не нужен. Дар убеждения пригодится.</strong></section>`;
   }
   if (!s.game && s.phase === "intro")
@@ -371,7 +372,7 @@ function telecast(html) {
       heading = s.round === 3 ? "Последняя шутка" : "Пишем шутки!";
     if (phase === "write" && s.round === 3)
       detail = "Один ответ. Рассмеши всех!";
-    html = `<section class="announce"><small>${games[s.game]}　/　${!s.game && s.round === 3 ? "Финал" : s.game ? s.stage.title : (s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
+    html = `<section class="announce"><small>${games[s.game]}　/　${!s.game && s.round === 3 ? "Финал" : s.game ? s.stage.title : (s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${s.supply ? '<small id="supplyTotal">' + supplyText() + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
   return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (s.game && (scene || phase === "intro")) ? "" : cast()}`;

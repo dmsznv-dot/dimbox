@@ -7,7 +7,20 @@ const esc = (x) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const join = new URLSearchParams(location.search).get("join");
+const searchParams = new URLSearchParams(location.search);
+const join = searchParams.get("join");
+const passedCloud = searchParams.get("cloud");
+if (passedCloud && /^https:\/\/[^\s]+$/i.test(passedCloud)) {
+  try {
+    localStorage.dimCloudUrl = new URL(passedCloud).origin;
+  } catch {}
+  searchParams.delete("cloud");
+  const cleanUrl =
+    location.pathname +
+    (searchParams.toString() ? "?" + searchParams.toString() : "") +
+    location.hash;
+  history.replaceState(null, "", cleanUrl);
+}
 const fragment = new URLSearchParams(location.hash.slice(1));
 const invite = fragment.get("invite"),
   admin = fragment.get("admin");
@@ -50,10 +63,13 @@ const faces = ["•ᴗ•", "¬‿¬", "°o°", ">ᴗ<", "^ω^", "×_×", "•_�
 let s,
   links = [],
   ip = 0,
+  netTab = null,
   last = "",
   draft = [],
   model,
-  pen = "#171421";
+  pen = "#171421",
+  tool = "brush",
+  lastDrawTool = "brush";
 document.body.className = host ? "tv" : "phone";
 function act(type, value) {
   if (watch) return;
@@ -96,8 +112,9 @@ function people(remove = false) {
 function icon(i) {
   return `<svg viewBox="0 0 160 160" aria-hidden="true"><g stroke="#171421" stroke-width="5" stroke-linejoin="round">${i ? '<path fill="#9cdfff" d="M56 24Q80 52 104 24L155 47 137 90 116 81 116 148 44 148 44 81 23 90 5 47Z"/>' : '<path fill="#d3fc51" d="M80 5 94 33 126 13 123 49 157 55 130 81 154 111 117 112 121 150 88 130 65 157 55 125 20 141 32 102 3 92 30 68 10 39 48 42 46 8 68 30Z"/>'}<path fill="#171421" d="M56 82 Q80 94 105 74 Q89 130 56 82Z"/><path d="M62 59v9m27-12v9" stroke-width="10" stroke-linecap="round"/></g></svg>`;
 }
-async function copyInvite() {
-  const url = links[ip].url;
+async function copyInvite(index = ip) {
+  const url = links[index]?.url || links[0]?.url;
+  if (!url) return;
   try {
     await navigator.clipboard.writeText(url);
     $("copyInvite").textContent = "Ссылка скопирована ✓";
@@ -105,18 +122,194 @@ async function copyInvite() {
     prompt("Скопируйте приглашение", url);
   }
 }
+function setNetTab(tab) {
+  netTab = tab;
+  if (s?.mode === "online") {
+    const idx = links.findIndex((l) => Boolean(l.online) === (tab === "online"));
+    if (idx >= 0) ip = idx;
+  }
+  render();
+}
+function openCloudRoom(e) {
+  if (e) e.preventDefault();
+  const input = $("cloudUrlInput");
+  let raw = (input ? input.value : localStorage.dimCloudUrl || s?.cloudUrl || "").trim();
+  if (!raw) {
+    if ($("modeHint"))
+      $("modeHint").textContent = "Вставьте адрес вашего сервера (например, https://dimbox.onrender.com)";
+    return;
+  }
+  if (!/^https?:\/\//i.test(raw)) raw = "https://" + raw;
+  try {
+    const target = new URL(raw).origin;
+    localStorage.dimCloudUrl = target;
+    location.href = target + "/";
+  } catch {
+    if ($("modeHint")) $("modeHint").textContent = "Некорректный адрес сервера";
+  }
+}
+function openLocalRoom() {
+  const cloudParam =
+    location.protocol === "https:"
+      ? "/?cloud=" + encodeURIComponent(location.origin)
+      : "/";
+  location.href = "http://127.0.0.1:3000" + cloudParam;
+}
+function supplyText() {
+  if (!s?.supply) return "";
+  const { count, target, rounds, max } = s.supply;
+  const noun = s.phase === "paint" ? "Принтов" : "Слоганов";
+  const word =
+    rounds === 1 ? "коллекцию" : rounds >= 2 && rounds <= 4 ? "коллекции" : "коллекций";
+  if (rounds >= max)
+    return `${noun} в банке: ${count} · хватает на все ${max} коллекций! Можно добавлять ещё для выбора`;
+  return `${noun} в банке: ${count}/${target} · пока на ${rounds} из ${max} ${word}`;
+}
+function stageProgress() {
+  if (!s?.round || s.phase === "end") return null;
+  if (!s.game) {
+    const total = s.personal ? 4 : 3;
+    const cur = s.round === 1 ? 1 : s.round === 2 ? (s.special ? 3 : 2) : total;
+    const rem = total - cur;
+    const stageName =
+      s.round === 1
+        ? "Сет 1"
+        : s.round === 2
+          ? s.special
+            ? "Про своих"
+            : "Сет 2"
+          : "Финал";
+    const sub =
+      s.phase === "write"
+        ? "ответы"
+        : ["reveal", "vote", "result"].includes(s.phase) && s.total > 1
+          ? "дуэль " + (s.index + 1) + "/" + s.total
+          : s.phase === "scores"
+            ? "счёт"
+            : s.phase === "drum"
+              ? "итоги"
+              : "";
+    const remText =
+      rem > 0
+        ? "осталось " + rem
+        : s.phase === "drum"
+          ? "итоги"
+          : "последний этап";
+    const subFrac =
+      s.total > 1 && s.index != null ? (s.index + 1) / (s.total * 2) : 0.25;
+    return {
+      label: `Этап ${cur}/${total} · ${stageName}${sub ? " · " + sub : ""} · ${remText}`,
+      pct: Math.min(100, Math.max(8, Math.round(((cur - 0.5 + subFrac) / total) * 100))),
+    };
+  }
+  const rounds = s.rounds || 6;
+  if (s.phase === "intro")
+    return { label: `Правила · впереди до ${rounds} колл.`, pct: 5 };
+  if (s.phase === "paint")
+    return {
+      label:
+        "Подготовка 1/2 · Рисуем" +
+        (s.supply ? ` · на ${s.supply.rounds}/${s.supply.max} колл.` : ""),
+      pct: 12,
+    };
+  if (s.phase === "lines")
+    return {
+      label:
+        "Подготовка 2/2 · Слоганы" +
+        (s.supply ? ` · на ${s.supply.rounds}/${s.supply.max} колл.` : ""),
+      pct: 20,
+    };
+  if (s.finalShow)
+    return { label: "Гранд-финал · последний этап", pct: 96 };
+  const rem = Math.max(0, rounds - s.round);
+  const sub =
+    s.phase === "make"
+      ? "сборка"
+      : s.phase === "qualifier"
+        ? "отбор в финал"
+        : s.total > 1
+          ? "показ " + (s.index + 1) + "/" + s.total
+          : "показ";
+  const remText =
+    rem > 0 ? "осталось " + rem + " + финал" : "дальше финал";
+  return {
+    label: `Коллекция ${s.round}/${rounds} · ${sub} · ${remText}`,
+    pct: Math.min(92, Math.round(22 + ((s.round - 0.5) / (rounds + 0.5)) * 70)),
+  };
+}
+function ticketBody(activeTab) {
+  if (s.mode === "local" && activeTab === "online") {
+    const saved = localStorage.dimCloudUrl || s.cloudUrl || "";
+    return `<p>Игра через интернет (Render / облако)</p>
+      <form onsubmit="openCloudRoom(event)">
+        <input id="cloudUrlInput" type="url" value="${esc(saved)}" placeholder="https://dimbox.onrender.com" autocomplete="url">
+        <button class="primary wide">Открыть онлайн-комнату →</button>
+      </form>
+      <p id="modeHint" class="modeNote">Укажите ссылку на ваш сервер Render один раз — она сохранится в браузере.</p>`;
+  }
+  if (s.mode === "cloud" && activeTab === "local") {
+    return `<p>Локальная игра по Wi-Fi — все подключаются к одному компьютеру без интернета.</p>
+      <button class="primary wide" onclick="openLocalRoom()">Перейти на локальный сервер →</button>
+      <p class="modeNote">Сначала запустите <code>Start.command</code> (Mac) или <code>Start.cmd</code> (Windows) на компьютере, затем нажмите кнопку выше.</p>`;
+  }
+  const filtered =
+    s.mode === "online"
+      ? links
+          .map((l, i) => ({ l, i }))
+          .filter(({ l }) => Boolean(l.online) === (activeTab === "online"))
+      : links.map((l, i) => ({ l, i }));
+  const current = filtered.find((x) => x.i === ip) || filtered[0];
+  const link = current?.l;
+  return `<p>${
+    !link
+      ? admin || watch || activeTab === "online"
+        ? "Восстанавливаем онлайн-ссылку… Новый QR появится здесь."
+        : "Готовим приглашение…"
+      : link.online
+        ? "Сканируй QR или скопируй приглашение"
+        : "Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код"
+  }</p>
+  ${
+    link
+      ? '<img alt="Вход в комнату" src="' +
+        link.qr +
+        '">' +
+        (link.online
+          ? '<button id="copyInvite" class="primary wide" onclick="copyInvite(' +
+            current.i +
+            ')">Скопировать приглашение</button>'
+          : "<p>" + esc(link.url) + "</p>")
+      : ""
+  }
+  ${
+    filtered.length > 1
+      ? '<select aria-label="Сеть" onchange="ip=+this.value;render()">' +
+        filtered
+          .map(
+            ({ l, i }) =>
+              '<option value="' +
+              i +
+              '" ' +
+              (i === current.i ? "selected" : "") +
+              ">" +
+              esc(l.label || new URL(l.url).hostname) +
+              "</option>",
+          )
+          .join("") +
+        "</select>"
+      : ""
+  }
+  ${link?.url.includes("127.0.0.1") ? "<p>Подключите компьютер к сети и перезапустите сервер</p>" : ""}`;
+}
 function lobby() {
-  const link = links[ip],
+  const activeTab = netTab || (s.mode === "local" ? "local" : "online"),
     ok = s.players.length >= 3 && s.players.every((p) => p.online);
   return `<div class="grid"><section class="box"><div class="row"><small>01　Выберите игру</small></div>
  <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "15–25 мин" : s.personal ? "15–25 мин" : "10–18 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
- ${s.game ? '<p>Рисуем один раз. Два блока по три коллекции. Лучшая футболка каждого блока выходит в гранд-финал. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Анекдоты категории Б и лёгкие намёки", "Свидания, вечеринки и шутки на грани", "Чёрный юмор и откровенные темы · 18+"][s.level] + "</p>" + personalSwitch()}
+ ${s.game ? '<p>Рисуйте и пишите слоганы сколько успеете — без подмен! До шести коллекций и гранд-финал. Если материалов меньше, раундов будет меньше автоматически.</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Анекдоты категории Б и лёгкие намёки", "Свидания, вечеринки и шутки на грани", "Чёрный юмор и откровенные темы · 18+"][s.level] + "</p>" + personalSwitch()}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
- <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>${!link ? ((admin || watch) ? "Восстанавливаем онлайн-ссылку… Новый QR появится здесь." : "Готовим приглашение…") : (admin || watch) && !links.some((l) => l.online) ? "Восстанавливаем онлайн-ссылку… Новый QR появится здесь." : link.online ? "Сканируй QR или скопируй приглашение" + (links.length > 1 ? "<br>Для своего телефона выбери «Свой Wi-Fi» ниже" : "") : "Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код"}</p>
- ${link ? '<img alt="Вход в комнату" src="' + link.qr + '">' + (link.online ? '<button id="copyInvite" class="primary wide" onclick="copyInvite()">Скопировать приглашение</button>' : "<p>" + esc(link.url) + "</p>") : ""}
- ${links.length > 1 ? '<select aria-label="Сеть" onchange="ip=+this.value;render()">' + links.map((l, i) => '<option value="' + i + '" ' + (i === ip ? "selected" : "") + ">" + esc(l.label || new URL(l.url).hostname) + "</option>").join("") + "</select>" : ""}
- ${link?.url.includes("127.0.0.1") ? "<p>Подключите компьютер к сети и перезапустите сервер</p>" : ""}</section></div>`;
+ <section class="box ticket">${!watch ? `<div class="modeSwitch" role="tablist" aria-label="Режим подключения"><button class="${activeTab === "local" ? "on" : ""}" onclick="setNetTab('local')">Локально · Wi-Fi</button><button class="${activeTab === "online" ? "on" : ""}" onclick="setNetTab('online')">Онлайн</button></div>` : ""}<span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2>${ticketBody(activeTab)}</section></div>`;
 }
 function enter(e) {
   e.preventDefault();
@@ -146,7 +339,7 @@ const title = () =>
   "</span>";
 const prompts = {
   write: "Придумайте ответы",
-  paint: "Нарисуйте до шести принтов",
+  paint: "Нарисуйте принты",
   lines: "Придумайте слоганы",
   make: "Соберите футболку",
 };
@@ -184,7 +377,9 @@ function fields() {
     '</h2><form class="writing" onsubmit="submitText(event)">' +
     (s.tasks
       ? ""
-      : '<p class="muted">Пиши сколько успеешь. Запас на все шесть показов.</p>') +
+      : '<p class="muted" id="supplyHint">' +
+        (supplyText() || "Пиши сколько успеешь — в игру пойдут только ваши слоганы.") +
+        "</p>") +
     tasks
       .map(
         (q, i) =>
@@ -218,7 +413,7 @@ function submitText(e) {
 function runway() {
   const d = s.duel[s.winner];
   return `<div class="verdict">${faceOff(true)}<section class="reveal from${s.winner}">
- <div class="laurels"><small>${(s.round === 7 ? "Чемпион" : d.route || "Победа на показе") + (s.resolution ? " · " + s.resolution : "")}</small></div>
+ <div class="laurels"><small>${(s.finalShow ? "Чемпион" : d.route || "Победа на показе") + (s.resolution ? " · " + s.resolution : "")}</small></div>
  <div class="victoryPair"><canvas class="shirt" id="heroShirt"></canvas>
  <div class="designer"><small>Автор сборки</small><h2>${name(d.author)}</h2>${contestant(s.players[d.author])}</div></div>
  <div class="quickComment">${presenter()}<p>${subtitleWords()}</p></div></section></div>`;
@@ -236,7 +431,7 @@ function slot(d, i, result) {
   return `<article class="look ${result ? (lost ? "cut" : "survivor") : ""}"><canvas class="shirt" id="shirt${i}"></canvas>${lost ? `<canvas class="shirt scrap" data-copy="${i}"></canvas><em></em>` : ""}${result ? `<div class="pins">${badges}</div><strong class="stamp">${lost ? "В галерею" : "★ Победа"} · ${d.count}</strong>` : ""}</article>`;
 }
 function faceOff(result = false) {
-  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 7 ? "Финал · блок 1 против блока 2" : s.duel.length === 3 ? "Выбор из трёх" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${result ? "Голоса раскрыты" : ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((d, i) => slot(d, i, result)).join("")}<i>VS</i></div></section>`;
+  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.finalShow ? "Финал · блок 1 против блока 2" : s.duel.length === 3 ? "Выбор из трёх" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${result ? "Голоса раскрыты" : ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((d, i) => slot(d, i, result)).join("")}<i>VS</i></div></section>`;
 }
 function battle() {
   const result = s.phase === "result";
@@ -245,7 +440,7 @@ function battle() {
 
   const block = !host && (result || s.done);
   return (
-    `<div class="choiceLine"><strong>${s.round === 7 ? "Финал" : "Блок " + Math.ceil(s.round / 3) + " · Показ " + (((s.round - 1) % 3) + 1) + "/3"}</strong><span>${result ? s.resolution || "Результаты" : s.done ? "Голос принят" : s.mine.some(Boolean) ? "Можно за свою" : "Выбери фаворита"}</span></div><div class="answers">` +
+    `<div class="choiceLine"><strong>${s.finalShow ? "Финал" : esc(s.stage?.title || "Показ")}</strong><span>${result ? s.resolution || "Результаты" : s.done ? "Голос принят" : s.mine.some(Boolean) ? "Можно за свою" : "Выбери фаворита"}</span></div><div class="answers">` +
     s.duel
       .map((d, i) => {
         const body =
@@ -422,6 +617,13 @@ function update() {
     : s.me != null
       ? name(s.me)
       : "● Онлайн";
+  const stepEl = $("step");
+  if (stepEl) {
+    const progress = playing ? stageProgress() : null;
+    stepEl.hidden = !progress;
+    if (progress)
+      stepEl.innerHTML = `<span>${esc(progress.label)}</span><i style="width:${progress.pct}%"></i>`;
+  }
   $("tools").innerHTML =
     (playing ? '<span id="clock">' + s.left + "</span> " : "") +
     (s.owner && playing ? control("Ⅱ Пауза", "pause", 0) : "") +
@@ -461,8 +663,13 @@ function update() {
         : "");
   const key = [s.room, s.phase, s.seq, s.me, s.done, s.completed].join("/");
   if (playing) updateMeter(s.left);
-  if ($("pad") && !s.paused)
-    document.querySelector("#stage .primary").disabled = false;
+  if ($("supplyHint")) $("supplyHint").textContent = supplyText();
+  if ($("supplyTotal")) $("supplyTotal").textContent = supplyText();
+  if ($("pad") && !s.paused) {
+    document
+      .querySelectorAll("#stage .paintActions button")
+      .forEach((b) => (b.disabled = false));
+  }
   if (key === last && s.phase === "reveal") {
     revealLines();
     return;
@@ -528,7 +735,7 @@ socket.on("tick", (t) => {
     const values = phrases();
     if (values.length) send(values);
   }
-  if (t === 1 && $("pad") && !s.paused) commit();
+  if (t === 1 && $("pad") && !s.paused) finishPaint(true);
   if (host) sound.tick(t);
   updateMeter(t);
 });
@@ -552,7 +759,8 @@ socket.on("disconnect", () => {
 });
 let strokes = [],
   drag = false;
-function palette(list, fn) {
+function palette(list, fn, withRainbow = false) {
+  const custom = withRainbow && pen && !list.includes(pen);
   return (
     '<div class="palette">' +
     list
@@ -562,60 +770,233 @@ function palette(list, fn) {
           (i + 1) +
           '" style="background:' +
           c +
-          '" class="swatch" onclick="' +
+          '" class="swatch' +
+          (withRainbow && pen === c ? " selected" : "") +
+          '" onclick="' +
           fn +
           "(" +
           i +
           ',this)"></button>',
       )
       .join("") +
+    (withRainbow
+      ? `<label class="swatch rainbow${custom ? " selected" : ""}" id="customSwatch" style="--picked:${esc(pen || "#ef355a")}" title="Свой цвет" aria-label="Свой цвет"><input type="color" id="customColor" value="${esc(pen || "#ef355a")}" oninput="pickCustom(this.value)"></label>`
+      : "") +
     "</div>"
   );
 }
 const inks = [
   "#171421",
+  "#7c7891",
+  "#ffffff",
   "#ef355a",
-  "#6a45f7",
-  "#168ef9",
-  "#03ac70",
-  "#ff983d",
+  "#ff75b5",
+  "#ff8c2e",
   "#ffd423",
+  "#7be038",
+  "#03ac70",
+  "#18c4d8",
+  "#168ef9",
+  "#6a45f7",
+  "#8b512c",
+  "#f5c29b",
 ];
+function setTool(next) {
+  tool = next;
+  if (next !== "eraser") lastDrawTool = next;
+  document
+    .querySelectorAll(".drawTools button")
+    .forEach((b) => b.classList.toggle("on", b.dataset.tool === tool));
+}
 function ink(i, b) {
   pen = inks[i];
+  if (tool === "eraser") setTool(lastDrawTool);
   document
-    .querySelectorAll(".swatch")
+    .querySelectorAll(".palette .swatch")
     .forEach((t) => t.classList.remove("selected"));
   b.classList.add("selected");
 }
+function pickCustom(value) {
+  pen = value;
+  if (tool === "eraser") setTool(lastDrawTool);
+  document
+    .querySelectorAll(".palette .swatch")
+    .forEach((t) => t.classList.remove("selected"));
+  const sw = $("customSwatch");
+  if (sw) {
+    sw.classList.add("selected");
+    sw.style.setProperty("--picked", value);
+  }
+}
 function paint() {
   strokes = [];
-  pen = inks[0];
+  if (!pen) pen = inks[0];
+  if (tool === "eraser") tool = lastDrawTool || "brush";
+  const toolBtns = [
+    ["brush", "✎", "Кисть"],
+    ["fill", "💧", "Заливка"],
+    ["rect", "□", "Квадрат"],
+    ["circle", "○", "Круг"],
+    ["triangle", "△", "Треугольник"],
+    ["eraser", "⌫", "Ластик"],
+  ]
+    .map(
+      ([id, sym, label]) =>
+        `<button data-tool="${id}" aria-label="${label}" title="${label}" class="${tool === id ? "on" : ""}" onclick="setTool('${id}')">${sym}</button>`,
+    )
+    .join("");
   return (
     title() +
-    `<h2>Принт <span id="num">${s.completed + 1}</span> из ${s.quota}</h2><canvas width="420" height="420" id="pad"></canvas>` +
-    palette(inks, "ink") +
+    `<h2>Принт #<span id="num">${s.completed + 1}</span></h2>` +
+    `<p class="muted" id="supplyHint">${esc(supplyText())}</p>` +
+    '<canvas width="420" height="420" id="pad"></canvas>' +
+    palette(inks, "ink", true) +
+    `<div class="drawTools">${toolBtns}</div>` +
     '<div class="actions">' +
     button("↶ Назад", "undo()") +
-    button("Ластик", "pen=null") +
     button("Очистить", "clearPad()") +
-    '</div><input aria-label="Размер кисти" type="range" min="3" max="40" value="10" id="size"><div class="actions">' +
-    button(
-      s.completed + 1 === s.quota
-        ? "Готово · отправить"
-        : "Сохранить и рисовать дальше →",
-      "commit()",
-      "primary",
-    ) +
+    '</div><input aria-label="Размер кисти" type="range" min="3" max="40" value="10" id="size"><div class="actions paintActions">' +
+    (s.completed + 1 < (s.maxArt || 18)
+      ? button("Сохранить + ещё →", "commit()", "primary")
+      : "") +
+    button("Готово · хватит ✓", "finishPaint()", s.completed + 1 >= (s.maxArt || 18) ? "primary" : "") +
     '</div><p id="hint"></p>'
   );
 }
+function hasInk(pad) {
+  return (
+    !!pad &&
+    pad
+      .getContext("2d")
+      .getImageData(0, 0, 420, 420)
+      .data.some((x, i) => i % 4 === 3 && x > 0)
+  );
+}
 function clearPad() {
-  $("pad").getContext("2d").clearRect(0, 0, 420, 420);
+  const pad = $("pad");
+  if (!pad || !hasInk(pad)) return;
+  const ctx = pad.getContext("2d");
+  strokes.push(ctx.getImageData(0, 0, 420, 420));
+  if (strokes.length > 20) strokes.shift();
+  ctx.clearRect(0, 0, 420, 420);
+  persistDraft();
 }
 function undo() {
-  if (strokes.length)
+  if (strokes.length) {
     $("pad").getContext("2d").putImageData(strokes.pop(), 0, 0);
+    persistDraft();
+  }
+}
+function parseHex(hex) {
+  const v = parseInt((hex || "#171421").slice(1), 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+}
+function floodFill(ctx, sx, sy, hex) {
+  const W = 420,
+    H = 420;
+  const x0 = Math.max(0, Math.min(W - 1, Math.floor(sx)));
+  const y0 = Math.max(0, Math.min(H - 1, Math.floor(sy)));
+  const img = ctx.getImageData(0, 0, W, H);
+  const d = img.data;
+  const [fr, fg, fb] = parseHex(hex);
+  const base = (y0 * W + x0) * 4;
+  const tr = d[base],
+    tg = d[base + 1],
+    tb = d[base + 2],
+    ta = d[base + 3];
+  const emptyTarget = ta < 16;
+  if (
+    !emptyTarget &&
+    ta >= 240 &&
+    Math.abs(tr - fr) + Math.abs(tg - fg) + Math.abs(tb - fb) <= 6
+  )
+    return false;
+  const visited = new Uint8Array(W * H);
+  const queue = new Int32Array(W * H);
+  let head = 0,
+    tail = 0;
+  const start = y0 * W + x0;
+  visited[start] = 1;
+  queue[tail++] = start;
+  while (head < tail) {
+    const idx = queue[head++];
+    const off = idx * 4;
+    const da = d[off + 3];
+    if (emptyTarget) {
+      if (da >= 200) continue;
+      if (da > 0) {
+        const a = da / 255;
+        d[off] = Math.round(d[off] * a + fr * (1 - a));
+        d[off + 1] = Math.round(d[off + 1] * a + fg * (1 - a));
+        d[off + 2] = Math.round(d[off + 2] * a + fb * (1 - a));
+      } else {
+        d[off] = fr;
+        d[off + 1] = fg;
+        d[off + 2] = fb;
+      }
+      d[off + 3] = 255;
+      if (da >= 80) continue;
+    } else {
+      if (
+        Math.abs(d[off] - tr) +
+          Math.abs(d[off + 1] - tg) +
+          Math.abs(d[off + 2] - tb) +
+          Math.abs(da - ta) >
+        72
+      )
+        continue;
+      d[off] = fr;
+      d[off + 1] = fg;
+      d[off + 2] = fb;
+      d[off + 3] = 255;
+    }
+    const x = idx % W;
+    if (x > 0 && !visited[idx - 1]) {
+      visited[idx - 1] = 1;
+      queue[tail++] = idx - 1;
+    }
+    if (x < W - 1 && !visited[idx + 1]) {
+      visited[idx + 1] = 1;
+      queue[tail++] = idx + 1;
+    }
+    if (idx >= W && !visited[idx - W]) {
+      visited[idx - W] = 1;
+      queue[tail++] = idx - W;
+    }
+    if (idx + W < W * H && !visited[idx + W]) {
+      visited[idx + W] = 1;
+      queue[tail++] = idx + W;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return true;
+}
+function drawShape(ctx, kind, x0, y0, x1, y1) {
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = pen;
+  ctx.lineWidth = +$("size").value;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  if (kind === "rect") {
+    ctx.rect(x0, y0, x1 - x0, y1 - y0);
+  } else if (kind === "circle") {
+    ctx.ellipse(
+      (x0 + x1) / 2,
+      (y0 + y1) / 2,
+      Math.abs(x1 - x0) / 2,
+      Math.abs(y1 - y0) / 2,
+      0,
+      0,
+      Math.PI * 2,
+    );
+  } else if (kind === "triangle") {
+    ctx.moveTo((x0 + x1) / 2, y0);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x0, y1);
+    ctx.closePath();
+  }
+  ctx.stroke();
 }
 function setupPad() {
   const pad = $("pad"),
@@ -631,50 +1012,89 @@ function setupPad() {
       ((e.clientY - r.top) * 420) / r.height,
     ];
   }
-  let prev;
+  let prev, origin, snap, moved;
   pad.onpointerdown = (e) => {
     if (!e.isPrimary) return;
     e.preventDefault();
+    const p = point(e);
+    if (tool === "fill") {
+      const before = ctx.getImageData(0, 0, 420, 420);
+      if (floodFill(ctx, p[0], p[1], pen)) {
+        strokes.push(before);
+        if (strokes.length > 20) strokes.shift();
+        persistDraft();
+      }
+      return;
+    }
     pad.setPointerCapture(e.pointerId);
     drag = true;
-    strokes.push(ctx.getImageData(0, 0, 420, 420));
+    moved = false;
+    snap = ctx.getImageData(0, 0, 420, 420);
+    strokes.push(snap);
     if (strokes.length > 20) strokes.shift();
-    ctx.globalCompositeOperation = pen ? "source-over" : "destination-out";
-    ctx.lineCap = "round";
-    ctx.lineWidth = +$("size").value;
-    ctx.strokeStyle = pen || "#000";
-    prev = point(e);
-    pad.onpointermove(e);
+    origin = prev = p;
+    if (tool === "brush" || tool === "eraser") {
+      ctx.globalCompositeOperation =
+        tool === "eraser" ? "destination-out" : "source-over";
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = +$("size").value;
+      ctx.strokeStyle = tool === "eraser" ? "#000" : pen;
+      pad.onpointermove(e);
+    }
   };
   pad.onpointermove = (e) => {
     if (!drag || !e.isPrimary) return;
-    ctx.beginPath();
-    ctx.moveTo(...prev);
-    prev = point(e);
-    ctx.lineTo(...prev);
-    ctx.stroke();
+    const p = point(e);
+    if (tool === "brush" || tool === "eraser") {
+      ctx.beginPath();
+      ctx.moveTo(...prev);
+      prev = p;
+      ctx.lineTo(...prev);
+      ctx.stroke();
+      moved = true;
+    } else if (["rect", "circle", "triangle"].includes(tool)) {
+      if (Math.hypot(p[0] - origin[0], p[1] - origin[1]) >= 2) moved = true;
+      ctx.putImageData(snap, 0, 0);
+      drawShape(ctx, tool, origin[0], origin[1], p[0], p[1]);
+    }
   };
   pad.onlostpointercapture = () => {
+    if (!drag) return;
     drag = false;
+    if (!moved && ["rect", "circle", "triangle"].includes(tool)) {
+      strokes.pop();
+      return;
+    }
     persistDraft();
   };
 }
+function lockPaintButtons() {
+  document
+    .querySelectorAll("#stage .paintActions button")
+    .forEach((b) => (b.disabled = true));
+}
 function commit() {
   const pad = $("pad");
-  if (
-    !pad ||
-    !pad
-      .getContext("2d")
-      .getImageData(0, 0, 420, 420)
-      .data.some((x) => x)
-  ) {
+  if (!hasInk(pad)) {
     if ($("hint")) $("hint").textContent = "Нарисуй что-нибудь";
     return;
   }
-  const btn = document.querySelector("#stage .primary");
-  if (btn.disabled || s.paused || !socket.connected) return;
-  btn.disabled = true;
+  const btn = document.querySelector("#stage .paintActions .primary");
+  if (btn?.disabled || s.paused || !socket.connected) return;
+  lockPaintButtons();
   act("sketch", pad.toDataURL());
+}
+function finishPaint(auto = false) {
+  const pad = $("pad");
+  const drawn = hasInk(pad);
+  if (!drawn && !s.completed) {
+    if (!auto && $("hint")) $("hint").textContent = "Нарисуй хотя бы один принт";
+    return;
+  }
+  if (s.paused || !socket.connected) return;
+  lockPaintButtons();
+  act("finishPaint", drawn ? pad.toDataURL() : null);
 }
 function make() {
   model = { a: 0, l: 0, c: 0, f: 0, y: 0 };

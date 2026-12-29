@@ -1,10 +1,12 @@
-// The third show closes its own block, even with an odd number of designs.
-function opening(order, round) {
-  const show = ((round - 1) % 3) + 1;
+// Supports blocks of 1, 2, or 3 collections without leaving orphan designs.
+function opening(order, round, blockStart, blockEnd) {
+  const start = blockStart ?? Math.floor((round - 1) / 3) * 3 + 1;
+  const end = blockEnd ?? start + 2;
+  const pos = round - start + 1;
   const ids = order.map((i) => round + "-" + i);
-  if (order.length % 2) {
-    if (show === 1) ids.pop();
-    if (show === 2) ids.unshift(round - 1 + "-" + order.at(-1));
+  if (order.length % 2 && start < end) {
+    if (pos === 1) ids.pop();
+    if (pos === 2) ids.unshift(round - 1 + "-" + order.at(-1));
   }
   const matches = [];
   for (let i = 0; i < ids.length; i += 2) {
@@ -16,6 +18,7 @@ function opening(order, round) {
   }
   return matches;
 }
+
 function qualify(gallery, block, previous) {
   const entries = gallery.filter((d) => d.block === block);
   const totals = new Map();
@@ -38,23 +41,57 @@ function qualify(gallery, block, previous) {
     skipped: winner !== entries[0],
   };
 }
-module.exports = { opening, qualify };
+
+function fingerprintOf(kind, value) {
+  return kind === "art"
+    ? value
+    : value.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
+}
+
+function uniqueAvailable(pool, gallery, kind) {
+  const key = kind === "art" ? "src" : "text";
+  const taken = new Set(
+    (gallery || []).map((d) => fingerprintOf(kind, d.shirt[key])),
+  );
+  const available = new Map();
+  for (const item of pool || []) {
+    const id = fingerprintOf(kind, item[key]);
+    if (!taken.has(id) && !available.has(id)) available.set(id, item);
+  }
+  return { taken, available };
+}
+
+// Maximum number of full rounds supportable purely by player-made items,
+// guaranteeing every player gets a distinct non-self item in every round.
+function capacity(players, pool, kind, gallery = [], cap = 6) {
+  const n = players.length;
+  if (n < 2) return 0;
+  const { available } = uniqueAvailable(pool, gallery, kind);
+  const items = [...available.values()];
+  const total = items.length;
+  if (total < n) return 0;
+  const byCount = new Map();
+  for (const item of items)
+    byCount.set(item.by, (byCount.get(item.by) || 0) + 1);
+  let maxNonSelf = Infinity;
+  for (const p of players) {
+    const nonSelf = total - (byCount.get(p.i) || 0);
+    if (nonSelf < maxNonSelf) maxNonSelf = nonSelf;
+  }
+  return Math.max(0, Math.min(cap, Math.floor(total / n), maxNonSelf));
+}
 
 // Give each asset to at most one designer per collection. Unchosen cards
 // return to the pool for the next collection; printed ones are retired.
-function deal(players, pool, gallery, kind, reserve) {
+// Never injects built-in/reserve items — only player/participant assets.
+function deal(players, pool, gallery, kind) {
   const art = kind === "art",
     key = art ? "src" : "text";
-  const fingerprint = (value) =>
-    art
-      ? value
-      : value.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
-  const taken = new Set(gallery.map((d) => fingerprint(d.shirt[key])));
-  const available = new Map();
-  for (const item of pool) {
-    const id = fingerprint(item[key]);
-    if (!taken.has(id) && !available.has(id)) available.set(id, item);
-  }
+  const { taken, available } = uniqueAvailable(pool, gallery, kind);
+  const authorCounts = new Map();
+  for (const item of available.values())
+    authorCounts.set(item.by, (authorCounts.get(item.by) || 0) + 1);
+
   for (const p of players) p.hand[kind] = [];
   for (let pass = 0; pass < (art ? 4 : 8); pass++) {
     const pending = players.slice();
@@ -64,21 +101,24 @@ function deal(players, pool, gallery, kind, reserve) {
       pending.sort((a, b) => count(a) - count(b));
       const p = pending.shift();
       const options = [...available.values()].filter((item) => item.by !== p.i);
-      let item = options.find((a) => !a.seenBy?.includes(p.i)) || options[0];
-      if (!item && pass < 2) {
-        do item = { by: -1, [key]: reserve(kind) };
-        while (taken.has(fingerprint(item[key])));
-      }
-      if (!item) continue;
-      const id = fingerprint(item[key]);
+      if (!options.length) continue;
+      // Prefer items from authors with the largest remaining supply so minority
+      // authors are not starved on later rounds; break ties by unseen items.
+      options.sort(
+        (a, b) =>
+          (authorCounts.get(b.by) || 0) - (authorCounts.get(a.by) || 0) ||
+          Number(!!a.seenBy?.includes(p.i)) - Number(!!b.seenBy?.includes(p.i)),
+      );
+      const item = options[0];
+      const id = fingerprintOf(kind, item[key]);
       taken.add(id);
       available.delete(id);
+      authorCounts.set(item.by, (authorCounts.get(item.by) || 1) - 1);
       (item.seenBy ??= []).push(p.i);
       p.hand[kind].push({ [key]: item[key], by: item.by });
     }
   }
 }
-module.exports.deal = deal;
 
 // Compare painted pixels rather than PNG encodings or empty margins.
 // Bot sprites already come from a unique deck.
@@ -145,4 +185,5 @@ function distinctArt(items) {
     return true;
   });
 }
-module.exports.distinctArt = distinctArt;
+
+module.exports = { opening, qualify, capacity, deal, distinctArt };
