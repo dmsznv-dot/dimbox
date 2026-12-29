@@ -1,5 +1,6 @@
 // Local CC BY 4.0 recordings by Kevin MacLeod. See README for credits.
 const sound = (() => {
+  const sourceBase = new URL(".", document.currentScript.src);
   let playing,
     request = 0;
   const files = new Map();
@@ -37,7 +38,7 @@ const sound = (() => {
     if (!files.has(title))
       files.set(
         title,
-        fetch("/audio/" + title + ".mp3")
+        fetch(new URL("audio/" + title + ".mp3", sourceBase))
           .then((r) => {
             if (!r.ok) throw Error(title);
             return r.blob();

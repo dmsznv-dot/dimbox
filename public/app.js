@@ -15,6 +15,9 @@ const watch = !!invite && fragment.has("watch");
 const host =
   watch || (!join && ["localhost", "127.0.0.1"].includes(location.hostname));
 const socket = io({
+  ...(location.protocol === "https:"
+    ? { transports: ["websocket", "polling"], tryAllTransports: true }
+    : {}),
   auth: { host, watch, invite, admin, key: watch ? null : localStorage.dimKey },
 });
 const stages = ["Обычный", "18+", "Без тормозов"],

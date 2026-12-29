@@ -49,14 +49,29 @@ const server = http.createServer((req, res) => {
     "Content-Type": type + "; charset=utf-8",
     "Cache-Control": "no-store",
   });
+  if (
+    net &&
+    path === "/" &&
+    remote &&
+    req.headers.host === new URL(remote).hostname
+  ) {
+    const base = "https://dmsznv-dot.github.io/dimbox/";
+    return res.end(
+      fs
+        .readFileSync("public/index.html", "utf8")
+        .replaceAll('href="/', 'href="' + base)
+        .replaceAll('src="/', 'src="' + base),
+    );
+  }
   res.end(
     fs.readFileSync("public/" + (path === "/" ? "index.html" : path.slice(1))),
   );
 });
 const io = new (require("socket.io").Server)(server, {
   maxHttpBufferSize: 1500000,
-  pingInterval: 4000,
-  pingTimeout: 6000,
+  pingInterval: net ? 10000 : 4000,
+  perMessageDeflate: net ? { threshold: 1024 } : false,
+  pingTimeout: net ? 25000 : 6000,
   allowRequest: (req, done) =>
     done(
       null,

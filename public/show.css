@@ -2044,20 +2044,20 @@
 }
 @font-face {
   font-family: Lobster;
-  src: url(/lobster-latin.woff2);
+  src: url(lobster-latin.woff2);
 }
 @font-face {
   font-family: Lobster;
-  src: url(/lobster-cyrillic.woff2);
+  src: url(lobster-cyrillic.woff2);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: Pangolin;
-  src: url(/pangolin-latin.woff2);
+  src: url(pangolin-latin.woff2);
 }
 @font-face {
   font-family: Pangolin;
-  src: url(/pangolin-cyrillic.woff2);
+  src: url(pangolin-cyrillic.woff2);
   unicode-range: U+0400-052F;
 }
 .fitting {
