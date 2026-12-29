@@ -170,10 +170,13 @@ let proc = boot();
       await h.waitForFunction(() => window.signal());
       await ps[0].locator("#cheers button").first().click();
       await h.waitForSelector(".cheer");
+      const breaks = [];
       let reloaded = false;
       for (let n = 0; n < 250; n++) {
         let { phase, seq } = await h.evaluate(() => s);
         console.log(phase, seq);
+        if (game && ["intro", "scores", "qualifier", "drum"].includes(phase))
+          breaks.push([phase, await h.evaluate(() => s.round)]);
         if (
           ["intro", "drum", "scores", "write", "paint", "vote"].includes(phase)
         )
@@ -183,6 +186,11 @@ let proc = boot();
           });
         if (phase === "end") {
           if (game) {
+            assert.deepEqual(breaks, [
+              ["intro", 1],
+              ["qualifier", 3],
+              ["drum", 7],
+            ]);
             assert.ok(
               await h.evaluate(
                 () =>
@@ -393,14 +401,11 @@ let proc = boot();
               animations: "disabled",
             });
           } else {
-            await h.waitForSelector(".votes span");
+            await h.waitForSelector(".quickComment .mc");
+            assert.equal(await h.locator(".receipts").count(), 0);
             await h.waitForSelector(".reveal canvas, .tied canvas");
             assert.equal(await h.locator(".cast").count(), 0);
             await h.waitForSelector(".designer .celebrating");
-            if (await h.evaluate(() => s.round === 7)) {
-              await h.waitForTimeout(900);
-              await h.screenshot({ path: temp + "/win.png" });
-            }
             assert.ok(
               await h.evaluate(() => {
                 const total = s.players.length;

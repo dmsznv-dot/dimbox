@@ -1960,3 +1960,85 @@
 .phone .tickets p {
   font-size: 16px;
 }
+.tv .reveal .quickComment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.tv .reveal .quickComment .mc {
+  display: block;
+  position: static;
+  width: 10vh;
+  height: 11vh;
+  margin: 0;
+}
+.quickComment p {
+  background: var(--paper);
+  color: var(--ink);
+  font-size: min(3vh, 2.4vw);
+  border-radius: 1em;
+  padding: 0.6em 1em;
+  margin: 0;
+}
+.halfScore {
+  align-self: center;
+  width: min(42vw, 540px);
+}
+.halfScore .rank {
+  padding: 0.75vh 1vw;
+  font-size: min(2.6vh, 2vw);
+}
+.tv .announce.brief h1 {
+  font-size: min(5vw, 7.5vh);
+}
+.tv .announce.brief p {
+  font-size: min(2vw, 3.2vh);
+}
+.phone .announce.brief {
+  margin: 0;
+  padding: 16px;
+}
+.phone .announce.brief h1 {
+  font-size: 8vw;
+}
+.phone .announce.brief p,
+.phone .announce.brief strong {
+  font-size: 16px;
+}
+.phone .halfScore {
+  width: 48%;
+}
+.phone .halfScore .rank {
+  font-size: 13px;
+  margin: 4px 0;
+  padding: 5px;
+  gap: 4px;
+}
+.phone .halfScore .rank strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.phone .tickets .ticketRow article {
+  width: 48%;
+  align-self: center;
+}
+.finalStage .halfScore {
+  width: 100%;
+  text-align: center;
+}
+@media (min-width: 900px) {
+  .finalStage {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 2vw;
+  }
+  .finalStage .ceremony h1 {
+    font-size: min(5vw, 9vh);
+    overflow-wrap: anywhere;
+  }
+  .finalStage .rank strong {
+    overflow-wrap: anywhere;
+  }
+}

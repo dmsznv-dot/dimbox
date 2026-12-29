@@ -64,15 +64,40 @@ const banter = {
 };
 function lineFor(v) {
   if (v.phase === "qualifier")
-    return v.round === 3
-      ? "Первый билет в финал! Дальше играем из запаса."
-      : "Оба финалиста на месте! Готовьтесь голосовать!";
+    return "Первый билет в финал! Дальше играем из запаса.";
+  if (v.game && v.phase === "result") {
+    const d = v.duel[v.winner];
+    if (v.resolution) return "Монетка выбрала подиум!";
+    if (d.bonus)
+      return [
+        "Даже соперники хотят такую!",
+        "Зал берёт оптом!",
+        "Все в одной футболке!",
+      ][v.round % 3];
+    if (v.duel.length === 3) return "Трое на подиуме, один в моде!";
+    if (d.count === 1 + Math.min(...v.duel.map((x) => x.count)))
+      return ["На один голос!", "Победа на тоненького!", "Вот это примерка!"][
+        v.round % 3
+      ];
+    return [
+      "Заверните две!",
+      "Жду на барахолке!",
+      "Мама, я дизайнер!",
+      "Это точно будут носить!",
+      "Уже украли на маркетплейсах!",
+      "Где мой размер?",
+    ][(v.round + v.index) % 6];
+  }
+  if (v.game && v.phase === "make" && v.round === 4)
+    return "Второй блок! Снова в бой, всё из запаса!";
+  if (v.game && v.phase === "make" && v.round === 6)
+    return "Последний показ перед финалом!";
   if (v.special && v.phase === "intro")
     return "Про своих! Каждый сегодня станет героем шутки!";
   if (v.special && v.phase === "write")
     return "По двести за голос. Друзей бережём, шутки не жалеем!";
   if (v.game && v.phase === "intro")
-    return v.stage?.detail || "Новая коллекция выходит на подиум!";
+    return "Рисуем принты и пишем слоганы. Из чужих идей собираем шесть футболок. После каждой тройки показов лучшая выходит в финал. Голосовать за себя можно. Мама уже гордится!";
   if (!v.game) {
     const pick = (a) => a[(v.seq - (v.index || 0) * 2) % a.length];
     if (v.phase === "drum")
@@ -206,7 +231,7 @@ function winnerIds() {
 }
 function contestant(p, champ = false) {
   const gain =
-    s.phase === "result"
+    !s.game && s.phase === "result"
       ? s.duel.reduce((n, d) => n + (d.author === p.i ? d.points : 0), 0)
       : 0;
   const win =
@@ -215,7 +240,7 @@ function contestant(p, champ = false) {
  <div class="puppet"><div class="arm left"><i></i></div><div class="arm right"><i></i></div>
  ${p.outfit && !champ ? `<canvas class="worn" data-player="${p.i}"></canvas>` : '<div class="jersey">✦</div>'}
  <div class="monitor">${p.avatar ? '<img alt="" src="' + p.avatar + '">' : "<span>" + esc(faces[p.i]) + "</span>"}</div></div>
- <div class="desk"><div><span class="readyLamp" ${p.ready ? "" : "hidden"}>✓ </span>${name(p.i)}</div><b data-total="${p.score}" data-add="${gain}">${s.phase === "lobby" ? (p.bot ? "БОТ" : p.owner ? "ХОЗЯИН" : "В ИГРЕ") : p.score - gain}</b></div>
+ <div class="desk"><div><span class="readyLamp" ${p.ready ? "" : "hidden"}>✓ </span>${name(p.i)}</div><b ${s.game && !["lobby", "end"].includes(s.phase) ? "hidden" : ""} data-total="${p.score}" data-add="${gain}">${s.phase === "lobby" ? (p.bot ? "БОТ" : p.owner ? "ХОЗЯИН" : "В ИГРЕ") : p.score - gain}</b></div>
  ${gain ? "<em>+" + gain + "</em>" : ""}</div>`;
 }
 function cast(list = s.players, champ = false) {
@@ -265,12 +290,21 @@ function awardsShow() {
       : ""
   }${wing(1)}</div></section>`;
 }
+function shirtStandings() {
+  return [...s.players]
+    .sort((a, b) => b.score - a.score)
+    .map(
+      (p, i) =>
+        `<div class="rank" style="--team:${colors[p.i]};--row:${i}"><strong>${name(p.i)}</strong><b>${p.score}</b></div>`,
+    )
+    .join("");
+}
 function qualifier() {
-  const current = s.finalists.at(-1);
-  return `<section class="tickets"><small>Блок ${current.block} · итоги</small>
- <h1>${current.block === 1 ? "Первый финалист!" : "Всё готово к финалу!"}</h1>
- <div class="ticketRow">${s.finalists.map((f) => `<article style="--team:${colors[f.author]}"><strong>Блок ${f.block}</strong><canvas data-ticket="${f.block - 1}"></canvas><h2>${name(f.author)}</h2><b>♥ ${f.votes} · Коллекция ${((Number(f.id.split("-")[0]) - 1) % 3) + 1}</b></article>`).join("")}</div>
- <p>${current.block === 1 ? "Место в финале закреплено. Дальше — три коллекции из запаса." : current.skipped ? "Лидер уже в финале. Проходит лучшая работа другого автора." : "Две лучшие футболки. Последний голос за вами!"}</p></section>`;
+  const f = s.finalists[0];
+  return `<section class="tickets"><small>Шмот · половина игры</small><h1>Три коллекции позади!</h1>
+ <div class="ticketRow"><article style="--team:${colors[f.author]}"><strong>В финале</strong><canvas data-ticket="0"></canvas><h2>${name(f.author)}</h2></article>
+ <div class="halfScore"><small>Общий счёт</small>${shirtStandings()}</div></div>
+ <p>Ещё три коллекции из запаса. Отбор начинается с нуля!</p></section>`;
 }
 function interlude() {
   const info = [
@@ -283,8 +317,10 @@ function interlude() {
       ? [s.round === 3 ? "Финал!" : "Раунд " + s.round, info[s.round - 1]]
       : cues[s.phase];
   if (s.phase === "intro" && s.game) {
-    title = s.stage?.title || "Показ";
-    subtitle = s.stage?.detail || "Выбираем лучший дизайн";
+    return `<section class="announce brief"><small>Шмот · правила</small><h1>Шесть футболок.<br>Один чемпион.</h1>
+    <p>Нарисуй до шести принтов и придумай слоганы. Собирай футболки из чужих идей и голосуй. За свою тоже можно!</p>
+    <p>Из каждой тройки показов в финал выходит самая популярная работа. В финале встречаются два разных автора.</p>
+    <strong>Дар рисования не нужен. Дар убеждения пригодится.</strong></section>`;
   }
   if (!s.game && s.phase === "intro")
     title = ["", "Открытый микрофон", "Двойной гонорар", "На бис!"][s.round];
@@ -335,7 +371,7 @@ function telecast(html) {
     html = `<section class="announce"><small>${games[s.game]}　/　${!s.game && s.round === 3 ? "Финал" : s.game ? s.stage.title : (s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
-  return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (scene && s.game) ? "" : cast()}`;
+  return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (s.game && (scene || phase === "intro")) ? "" : cast()}`;
 }
 function updateMeter(t) {
   $("clock")?.classList.toggle("urgent", t <= 5 && lengths[s.phase] >= 20);

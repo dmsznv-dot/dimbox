@@ -103,15 +103,6 @@ function showStage(round) {
       " · Коллекция " +
       (((round - 1) % 3) + 1) +
       " из 3",
-    detail:
-      [
-        "Сразу шесть принтов на всю игру. Потом пишем слоганы!",
-        "Новая подборка из запаса. Сразу к сборке!",
-        "Последний показ первого блока. Выбираем первого финалиста!",
-        "Новый отбор с нуля! Собираем из оставшихся принтов и слоганов.",
-        "Ещё две сборки. Кто займёт второе место в финале?",
-        "Последняя сборка! Ищем соперника для первого финалиста.",
-      ][round - 1] || "Собери футболку из чужих идей!",
   };
 }
 function view(c) {
@@ -234,7 +225,8 @@ function round() {
     s.round++;
   }
   s.index = 0;
-  phase("intro", 4);
+  if (s.game && s.round > 1) return beginRound();
+  phase("intro", s.game ? 13 : 4);
 }
 function beginRound() {
   if (s.game && s.round === 7) {
@@ -329,7 +321,8 @@ function tally() {
       award(player(win.author), "Дом моды");
     }
   } else if (max) for (const d of top) s.best.push({ ...d, q: s.question });
-  phase("result", s.game ? 7 : 8);
+  if (s.game && s.round === 7) return phase("drum", 4);
+  phase("result", s.game ? 3 : 8);
 }
 function deal() {
   if (s.round === 1)
@@ -434,9 +427,10 @@ function advance() {
         );
         s.finalists.push(selected);
         award(player(selected.author), "Финалист блока " + selected.block);
-        return phase("qualifier", 8);
+        if (s.round === 3) return phase("qualifier", 10);
       }
-      if (s.round < (s.game ? 7 : 3)) return phase("scores", 6);
+      if (s.game && s.round < 7) return round();
+      if (!s.game && s.round < 3) return phase("scores", 6);
       s.best.sort((a, b) => b.count - a.count);
       return phase("drum", 4);
   }

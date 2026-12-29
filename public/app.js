@@ -60,7 +60,7 @@ function people(remove = false) {
     s.players
       .map(
         (p) =>
-          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${p.avatar ? '<img alt="" src="' + p.avatar + '">' : esc(faces[p.i])}</span>${name(p.i)} ${p.owner ? '<small class="good">Хозяин</small>' : ""} ${p.bot ? '<small class="good">БОТ</small>' : ""} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.phase === "lobby" ? "" : " · " + p.score}</div>`,
+          `<div class="person"><span class="face" style="--t:${colors[p.i]}">${p.avatar ? '<img alt="" src="' + p.avatar + '">' : esc(faces[p.i])}</span>${name(p.i)} ${p.owner ? '<small class="good">Хозяин</small>' : ""} ${p.bot ? '<small class="good">БОТ</small>' : ""} ${!p.online ? "○" : p.ready ? '<b class="good">✓</b>' : ""}${remove ? control("×", "remove", p.i) : s.game || s.phase === "lobby" ? "" : " · " + p.score}</div>`,
       )
       .join("") +
     "</div>"
@@ -185,9 +185,7 @@ function runway() {
  <div class="laurels"><small>${s.resolution || (s.round === 7 ? "Победа в гранд-финале" : "Победа на показе")}</small></div>
  <div class="victoryPair"><canvas class="shirt" id="shirt${s.winner}"></canvas>
  <div class="designer"><h2>${name(d.author)}</h2>${contestant(s.players[d.author])}</div></div>
- <div class="receipts"><div class="votes">${d.voters.map((v, j) => `<span style="--delay:${0.48 + j * 0.18}s;--t:${colors[v]}">${name(v)}　+${d.rate}</span>`).join("") || "<small>Без голосов</small>"}</div>
- ${d.bonus ? `<strong>Единогласно　+${d.bonus}</strong>` : ""}
- <b>+${d.points} очков</b></div></section>`;
+ <div class="quickComment">${presenter()}<p>${subtitleWords()}</p></div></section>`;
 }
 function faceOff() {
   return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 7 ? "Битва чемпионов" : s.duel.length === 3 ? "Выбор из трёх" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
@@ -208,12 +206,8 @@ function battle() {
             : esc(d.text)) +
           (result
             ? "<small>" +
+              (i === s.winner ? "★ " : "") +
               name(d.author) +
-              " · ♥ " +
-              d.count +
-              " · +" +
-              d.points +
-              (d.bonus ? " (бонус +" + d.bonus + ")" : "") +
               "</small>"
             : s.mine?.[i]
               ? "<small>Твоя работа</small>"
@@ -234,6 +228,7 @@ function battle() {
 function finish() {
   const ranked = [...s.players].sort((a, b) => b.score - a.score);
   return (
+    (s.game ? (host ? "<h2>Награды</h2>" : "<h2>Итоговый счёт</h2>") : "") +
     ranked
       .map(
         (p) =>
@@ -303,7 +298,12 @@ function render() {
   else if (["intro", "scores", "drum"].includes(s.phase)) html = interlude();
   else if (s.phase === "qualifier") html = qualifier();
   else if (s.phase === "reveal") html = comedyStage();
-  else if (s.phase === "end") html = awardsShow() + finish();
+  else if (s.phase === "end")
+    html =
+      s.game && host
+        ? `<div class="finalStage">${awardsShow()}<section class="halfScore"><h2>Итоговый счёт</h2>${shirtStandings()}</section></div>` +
+          finish()
+        : awardsShow() + finish();
   else if (["vote", "result"].includes(s.phase)) html = battle();
   else if (host || s.done) html = waiting();
   else if (s.phase === "paint") html = paint();
@@ -318,7 +318,7 @@ function render() {
     "shirtVote",
     !host && !!s.game && ["vote", "result"].includes(s.phase),
   );
-  if (!host && s.phase === "result") {
+  if (!host && !s.game && s.phase === "result") {
     const earned = s.duel.reduce(
       (n, d) => n + (d.author === s.me ? d.points : 0),
       0,
