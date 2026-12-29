@@ -666,6 +666,41 @@ function preview() {
   });
 }
 const cache = new Map();
+// Measure visible ink once per decoded drawing, including off-centre sketches.
+const inkBounds = new WeakMap();
+function placeDrawing(ctx, img) {
+  if (!inkBounds.has(img)) {
+    const probe = document.createElement("canvas");
+    const n = (probe.width = probe.height = 210);
+    const g = probe.getContext("2d");
+    g.drawImage(img, 0, 0, n, n);
+    const pixels = g.getImageData(0, 0, n, n).data;
+    let left = n,
+      top = n,
+      right = 0,
+      bottom = 0;
+    for (let i = 0; i < n * n; i++) {
+      if (pixels[i * 4 + 3] < 8) continue;
+      const x = i % n,
+        y = Math.floor(i / n);
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y + 1);
+    }
+    const size = Math.min(
+      1.45 * 258,
+      (258 * n) / Math.max(1, right - left + 2, bottom - top + 2),
+    );
+    inkBounds.set(img, [
+      300 - (size * (left + right)) / (2 * n),
+      269 - (size * (top + bottom)) / (2 * n),
+      size,
+      size,
+    ]);
+  }
+  ctx.drawImage(img, ...inkBounds.get(img));
+}
 function drawShirt(canvas, t, print = false) {
   if (!canvas || !t) return;
   const img = cache.get(t.src) || new Image();
@@ -679,17 +714,21 @@ function drawShirt(canvas, t, print = false) {
     if (canvas.dataset.version !== version) return;
     canvas.width = print ? 640 : 1200;
     canvas.height = print ? 760 : 1200;
-    const ctx = canvas.getContext("2d");
-    ctx.scale(2, 2);
-    if (print) ctx.translate(-140, -134 - t.y * 24);
-    else {
-      fabricShape(ctx, colors[t.c]);
+    const artwork = print ? canvas : document.createElement("canvas");
+    artwork.width = 640;
+    artwork.height = 760;
+    const ink = artwork.getContext("2d");
+    ink.scale(2, 2);
+    ink.translate(-140, -134);
+    placeDrawing(ink, img);
+    ink.fillStyle = "#171421";
+    ink.textAlign = "center";
+    lettering(ink, t);
+    if (!print) {
+      const ctx = canvas.getContext("2d");
+      ctx.scale(2, 2);
+      fabricShape(ctx, colors[t.c], artwork, t.y);
     }
-    ctx.translate(0, t.y * 24);
-    ctx.drawImage(img, 171, 140, 258, 258);
-    ctx.fillStyle = "#171421";
-    ctx.textAlign = "center";
-    lettering(ctx, t);
   }
   if (img.complete && img.naturalWidth) renderImage();
   else img.addEventListener("load", renderImage, { once: true });
@@ -782,78 +821,109 @@ function lettering(ctx, t) {
     ctx.fillText(r, 300, 449 + (i - (rows.length - 1) / 2) * size * 1.07, 292),
   );
 }
-function fabricShape(c, color) {
-  c.save();
-  const edge = "#201929";
-  const path = new Path2D(
-    "M213 25 Q300 54 387 25 L505 60 Q530 67 595 235 L510 282 L495 245 L501 549 Q300 567 99 549 L105 245 L90 282 L5 235 Q70 67 95 60Z",
+// The same 600-unit pattern is used in the studio, on stage and for PNGs.
+function fabricShape(c, color, artwork, shift) {
+  const edge = "#191426";
+  const shirt = new Path2D(
+    "M232 31 Q298 39 369 34 L392 45 Q459 60 495 75 Q548 136 592 174 Q589 229 525 281 Q500 277 452 249 C449 344 457 446 467 539 C392 567 160 587 103 543 C133 454 136 341 133 254 Q87 278 63 282 Q20 236 8 177 Q74 129 118 80 Q146 65 210 45Z",
   );
-  c.lineJoin = "round";
-  c.lineWidth = 6;
-  c.strokeStyle = edge;
-  c.fillStyle = color;
-  c.fill(path);
-  c.save();
-  c.clip(path);
-  const light = c.createLinearGradient(10, 0, 590, 0);
-  for (const [x, a] of [
-    [0, -0.17],
-    [0.12, 0.14],
-    [0.15, -0.08],
-    [0.17, -0.28],
-    [0.29, 0.05],
-    [0.45, 0.12],
-    [0.65, 0],
-    [0.75, -0.1],
-    [0.83, -0.26],
-    [0.84, 0.06],
-    [1, -0.16],
-  ])
-    light.addColorStop(
-      x,
-      "rgba(" + (a > 0 ? "255,255,255" : "27,12,43") + "," + Math.abs(a) + ")",
-    );
-  c.fillStyle = light;
-  c.fillRect(0, 0, 600, 600);
   const fill = (d, col) => {
     c.fillStyle = col;
     c.fill(new Path2D(d));
   };
-  const seam = (d, col, w) => {
+  const seam = (d, col, w = 3) => {
     c.strokeStyle = col;
     c.lineWidth = w;
     c.stroke(new Path2D(d));
   };
-  for (let i = 0; i < 2; i++) {
+  const wash = (x, y, x1, y1, stops) => {
+    const g = c.createLinearGradient(x, y, x1, y1);
+    for (const [at, col] of stops) g.addColorStop(at, col);
+    return g;
+  };
+  c.save();
+  c.lineCap = c.lineJoin = "round";
+  c.fillStyle = color;
+  c.fill(shirt);
+  c.save();
+  c.clip(shirt);
+  // Dropped shoulders and cuffs. Keep the high-contrast folds off the chest.
+  for (let side = 0; side < 2; side++) {
     c.save();
-    if (i) {
+    if (side) {
       c.translate(600, 0);
       c.scale(-1, 1);
     }
-    c.translate(-30, 0);
+    const pit = side ? 148 : 133;
+    c.translate(pit - 133, 0);
     fill(
-      "M134 217 Q110 156 120 97 Q126 156 138 185 Q133 128 161 76 Q136 160 148 260Z",
-      "#23153940",
+      "M-30 158 L112 63 Q135 146 133 254 L60 310 L-30 279Z",
+      wash(19, 145, 129, 213, [
+        [0, "#ffffff24"],
+        [0.56, "#3211330a"],
+        [1, "#240e3647"],
+      ]),
     );
-    fill("M128 209 Q95 170 57 155 Q105 166 135 192Z", "#2315392c");
-    fill("M137 336 Q143 287 203 255 Q157 289 137 373Z", "#27143b1c");
-    fill("M141 482 Q164 503 218 511 Q166 513 134 498Z", "#2417372b");
-    fill("M134 508 Q158 535 228 535 Q168 545 134 526Z", "#29174921");
-    fill("M141 507 Q175 516 223 514 Q178 524 141 514Z", "#ffffff42");
-    fill("M134 73 Q161 66 213 39 L190 67Z", "#ffffff42");
-    seam("M43 213 L127 259", "#20152785", 3);
-    seam("M45 208 L129 254", "#ffffff69", 2);
+    fill("M23 219 Q70 200 118 113 Q104 173 23 219", "#ffffff35");
+    fill("M32 250 Q75 223 103 198 Q95 238 59 282Z", "#230e352a");
+    fill("M72 279 Q121 247 126 165 Q135 218 133 254Z", "#210c3445");
+    seam("M133 265 Q134 210 126 169 Q126 232 95 259", "#24132cc9", 3.1);
+    seam("M112 79 Q126 129 126 169", "#3514393d", 2);
     c.restore();
   }
-  fill("M210 20 Q300 142 390 20Z", "#1b152d95");
-  seam("M206 24 C236 111 364 111 394 24", edge, 5);
-  seam("M192 29 C230 133 370 133 408 29", "#26183380", 3);
-  seam("M198 29 C233 124 367 124 402 29", "#ffffff90", 4);
-  seam("M99 533 Q302 550 501 533", "#21163880", 3);
-  c.setLineDash([5, 4]);
-  seam("M99 538 Q302 555 501 538", "#28163966", 2);
+  seam("M15 172 Q26 224 69 279", "#ffffff54", 3);
+  fill("M592 175 Q577 224 525 281 Q593 239 592 175", "#1f103695");
+  seam("M592 175 Q577 224 525 281", edge, 3);
+  // Neck opening, inner back and ribbed binding.
+  fill("M224 27 C227 128 366 127 376 28Z", "#200e355a");
+  fill("M231 32 Q300 43 369 34 L366 50 Q300 60 234 48Z", color);
+  seam("M233 49 Q295 59 367 50", edge, 3);
+  seam("M232 32 C232 119 365 123 369 34", edge, 4);
+  seam("M211 44 C213 141 379 151 390 44", edge, 4);
+  seam("M218 44 C221 133 375 139 383 44", "#ffffff6b", 3);
+  seam("M228 40 C229 124 369 129 374 39", "#32123154", 4);
+  fill("M141 169 Q188 172 253 115 Q219 167 141 169", "#ffffff45");
+  fill("M202 179 Q228 167 250 129 Q247 162 202 179", "#32133619");
+  fill("M390 57 Q470 67 483 92 L453 79Z", "#ffffff47");
+  fill("M121 528 Q147 458 137 355 Q166 466 121 528", "#210e341b");
+  fill("M445 300 Q443 429 389 505 Q447 460 445 300", "#2b143720");
+  fill("M451 425 Q421 507 385 519 Q447 513 451 425", "#30143131");
+  fill("M433 467 Q401 530 222 542 Q373 549 433 467", "#24113229");
+  fill("M108 538 Q119 526 123 487 Q125 527 143 547Z", "#ffffff40");
+  fill("M194 566 C307 568 411 523 467 539 L464 582Z", "#26102e69");
+  seam("M194 566 C307 568 411 523 467 539", edge, 3);
+  seam("M109 532 C168 577 371 516 465 529", "#32173150", 2);
+  // Bend the whole ink layer together. Integer column edges prevent gaps.
+  for (let x = 0; x < artwork.width; x += 2) {
+    const u = x / artwork.width;
+    const rise = 4 * Math.sin(Math.PI * u) - 3 * u;
+    c.drawImage(
+      artwork,
+      x,
+      0,
+      2,
+      artwork.height,
+      134 + x / 2,
+      135 + shift * 16 + rise,
+      1,
+      artwork.height / 2,
+    );
+  }
+  c.fillStyle = wash(0, 0, 600, 0, [
+    [0, "#ffffff00"],
+    [0.19, "#1e103622"],
+    [0.27, "#19083500"],
+    [0.46, "#ffffff0c"],
+    [0.66, "#ffffff00"],
+    [0.74, "#2b103512"],
+    [0.78, "#1e103626"],
+    [1, "#ffffff00"],
+  ]);
+  c.fillRect(0, 0, 600, 600);
   c.restore();
-  c.stroke(path);
+  c.strokeStyle = edge;
+  c.lineWidth = 5;
+  c.stroke(shirt);
   c.restore();
 }
 
