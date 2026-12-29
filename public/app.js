@@ -13,13 +13,27 @@ const invite = fragment.get("invite"),
   admin = fragment.get("admin");
 const watch = !!invite && fragment.has("watch");
 const host =
-  watch || (!join && ["localhost", "127.0.0.1"].includes(location.hostname));
+  watch ||
+  (!join &&
+    !invite &&
+    (location.protocol === "https:" ||
+      ["localhost", "127.0.0.1"].includes(location.hostname)));
 const socket = io({
   ...(location.protocol === "https:"
-    ? { transports: ["websocket", "polling"], tryAllTransports: true }
+    ? {
+        transports: ["websocket", "polling"],
+        tryAllTransports: true,
+        reconnectionDelay: 500,
+        reconnectionDelayMax: 3000,
+      }
     : {}),
   auth: { host, watch, invite, admin, key: watch ? null : localStorage.dimKey },
 });
+if (host && location.protocol === "https:")
+  setInterval(() => {
+    if (socket.connected)
+      fetch("/room-health", { cache: "no-store" }).catch(() => {});
+  }, 240000);
 const stages = ["Обычный", "18+", "Без тормозов"],
   games = ["Вброс", "Шмот"];
 const colors = [
@@ -99,9 +113,9 @@ function lobby() {
  ${s.game ? '<p>Рисуем один раз. Два блока по три коллекции. Лучшая футболка каждого блока выходит в гранд-финал. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Анекдоты категории Б и лёгкие намёки", "Свидания, вечеринки и шутки на грани", "Чёрный юмор и откровенные темы · 18+"][s.level] + "</p>" + personalSwitch()}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
- <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>${!link && (admin || watch) ? "Восстанавливаем соединение… Новый QR появится здесь." : link?.online ? "Сканируй QR или открой приглашение<br>Если ссылка устарела, скопируй её заново" : "Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код"}</p>
+ <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>${!link ? ((admin || watch) ? "Восстанавливаем онлайн-ссылку… Новый QR появится здесь." : "Готовим приглашение…") : (admin || watch) && !links.some((l) => l.online) ? "Восстанавливаем онлайн-ссылку… Новый QR появится здесь." : link.online ? "Сканируй QR или скопируй приглашение" + (links.length > 1 ? "<br>Для своего телефона выбери «Свой Wi-Fi» ниже" : "") : "Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код"}</p>
  ${link ? '<img alt="Вход в комнату" src="' + link.qr + '">' + (link.online ? '<button id="copyInvite" class="primary wide" onclick="copyInvite()">Скопировать приглашение</button>' : "<p>" + esc(link.url) + "</p>") : ""}
- ${links.length > 1 ? '<select aria-label="Сеть" onchange="ip=+this.value;render()">' + links.map((l, i) => '<option value="' + i + '" ' + (i === ip ? "selected" : "") + ">" + new URL(l.url).hostname + "</option>").join("") + "</select>" : ""}
+ ${links.length > 1 ? '<select aria-label="Сеть" onchange="ip=+this.value;render()">' + links.map((l, i) => '<option value="' + i + '" ' + (i === ip ? "selected" : "") + ">" + esc(l.label || new URL(l.url).hostname) + "</option>").join("") + "</select>" : ""}
  ${link?.url.includes("127.0.0.1") ? "<p>Подключите компьютер к сети и перезапустите сервер</p>" : ""}</section></div>`;
 }
 function enter(e) {
@@ -490,13 +504,22 @@ function update() {
     last = key;
   }
 }
+let disconnectTimer;
+socket.on("connect", () => {
+  clearTimeout(disconnectTimer);
+  disconnectTimer = null;
+});
 socket.on("state", (v) => {
+  clearTimeout(disconnectTimer);
+  disconnectTimer = null;
   s = v;
   update();
   syncReactions();
 });
 socket.on("links", (v) => {
+  const wasOnline = links[ip]?.online;
   links = v;
+  if (ip >= links.length || (!wasOnline && links[0]?.online)) ip = 0;
   if (s?.phase === "lobby") render();
 });
 socket.on("tick", (t) => {
@@ -511,15 +534,21 @@ socket.on("tick", (t) => {
 });
 socket.on("connect_error", (err) => {
   if (err.message === "invite") {
+    clearTimeout(disconnectTimer);
     $("veil").hidden = false;
     $("veil").innerHTML =
       "<h2>Нужно приглашение</h2><p>Открой полную ссылку от ведущего или отсканируй QR-код.</p>";
   }
 });
 socket.on("disconnect", () => {
-  if (host) sound.stop();
-  $("veil").hidden = false;
-  $("veil").innerHTML = "<h2>Восстанавливаем связь…</h2>";
+  $("status").textContent = "○ Переподключение…";
+  clearTimeout(disconnectTimer);
+  disconnectTimer = setTimeout(() => {
+    if (socket.connected) return;
+    if (host) sound.stop();
+    $("veil").hidden = false;
+    $("veil").innerHTML = "<h2>Восстанавливаем связь…</h2>";
+  }, 2500);
 });
 let strokes = [],
   drag = false;
@@ -1008,9 +1037,14 @@ function phrases() {
     .map((e) => e.value.trim())
     .filter(Boolean);
 }
+let phrasesTimer;
 document.addEventListener("input", (e) => {
-  if (s?.phase === "lines" && e.target.name === "answer")
-    act("phrases", phrases());
+  if (s?.phase === "lines" && e.target.name === "answer") {
+    clearTimeout(phrasesTimer);
+    phrasesTimer = setTimeout(() => {
+      if (s?.phase === "lines" && !s.done) act("phrases", phrases());
+    }, 500);
+  }
 });
 const reactions = ["😂", "🔥", "👏", "💀", "❤️", "😱"];
 function syncReactions() {

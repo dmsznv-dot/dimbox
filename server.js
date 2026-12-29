@@ -6,29 +6,31 @@ const { draw } = require("./questions");
 const tournament = require("./tournament");
 const bots = require("./bots");
 const QR = require("qrcode");
-const net = process.argv.includes("--online") ? require("./online") : null;
-const access = net?.access();
-let remote = "",
+const cloudUrl = (
+  process.env.PUBLIC_URL ||
+  process.env.RENDER_EXTERNAL_URL ||
+  ""
+).replace(/\/+$/, "");
+const cloud = Boolean(cloudUrl || process.argv.includes("--cloud"));
+const onlineMod =
+  cloud || process.argv.includes("--online") ? require("./online") : null;
+const net = !cloud && process.argv.includes("--online") ? onlineMod : null;
+const remoteMode = Boolean(cloud || net);
+const access = onlineMod?.access(
+  cloud
+    ? {
+        invite: process.env.INVITE_KEY || undefined,
+        admin: process.env.ADMIN_KEY || undefined,
+        openHost: !process.env.ADMIN_KEY,
+      }
+    : undefined,
+);
+let remote = cloudUrl,
   opened = false;
 const probe = id();
 let liveLinks = [];
-async function publish(origin) {
-  if (remote === origin) return;
-  hosts.splice(2);
-  remote = origin;
-  liveLinks = [];
-  if (origin) {
-    hosts.push(new URL(origin).hostname);
-    const url = origin + "/?join=" + s.room + "#invite=" + access.invite;
-    const qr = await QR.toDataURL(url, { width: 360, margin: 2 });
-    if (remote !== origin) return;
-    liveLinks = [{ url, qr, online: true }];
-  }
-  for (const c of io.sockets.sockets.values())
-    if (c.data.host) c.emit("links", liveLinks);
-}
-const port = Number(process.env.PORT || (net ? 3100 : 3000)),
-  file = net ? ".room-online.json" : process.env.SAVE || ".room.json";
+const port = Number(process.env.PORT || (remoteMode ? 3100 : 3000)),
+  file = remoteMode ? ".room-online.json" : process.env.SAVE || ".room.json";
 const ips = Object.values(os.networkInterfaces())
   .flat()
   .filter((i) => i.family === "IPv4" && !i.internal)
@@ -36,16 +38,70 @@ const ips = Object.values(os.networkInterfaces())
 ips.sort(
   (a, b) => Number(b.startsWith("192.168.")) - Number(a.startsWith("192.168.")),
 );
-const hosts = ["localhost", "127.0.0.1", ...(net ? [] : ips)];
+const baseHosts = [
+  "localhost",
+  "127.0.0.1",
+  ...ips,
+  ...(cloudUrl ? [new URL(cloudUrl).hostname] : []),
+];
+const hosts = [...baseHosts];
+const allowedHost = (req) => {
+  const h = req.headers.host?.split(":")[0];
+  return Boolean(h) && (hosts.includes(h) || (cloud && !cloudUrl));
+};
+async function buildCloudLinks(origin) {
+  const url = origin + "/?join=" + s.room + "#invite=" + access.invite;
+  return [
+    {
+      url,
+      qr: await QR.toDataURL(url, { width: 360, margin: 2 }),
+      online: true,
+    },
+  ];
+}
+async function buildOnlineLinks(origin) {
+  const items = [];
+  if (origin) {
+    const url = origin + "/?join=" + s.room + "#invite=" + access.invite;
+    items.push({
+      url,
+      qr: await QR.toDataURL(url, { width: 360, margin: 2 }),
+      online: true,
+      label: "Интернет · " + new URL(origin).hostname,
+    });
+  }
+  for (const ip of ips) {
+    const url =
+      "http://" + ip + ":" + port + "/?join=" + s.room + "#invite=" + access.invite;
+    items.push({
+      url,
+      qr: await QR.toDataURL(url, { width: 360, margin: 2 }),
+      online: false,
+      label: "Свой Wi-Fi · " + ip,
+    });
+  }
+  return items;
+}
+async function publish(origin) {
+  if (remote === origin && liveLinks.length) return;
+  hosts.splice(baseHosts.length);
+  remote = origin;
+  if (origin) hosts.push(new URL(origin).hostname);
+  const links = await buildOnlineLinks(origin);
+  if (remote !== origin) return;
+  liveLinks = links;
+  for (const c of io.sockets.sockets.values())
+    if (c.data.host) c.emit("links", liveLinks);
+}
 const server = http.createServer((req, res) => {
   const path = req.url.split("?")[0];
-  if (net && path === "/room-health") {
+  if (remoteMode && path === "/room-health") {
     res.setHeader("Cache-Control", "no-store");
     return res.end(probe);
   }
   if (
     /^\/audio\/(carnival|lagoa|leblon|suvaco)\.mp3$/.test(path) &&
-    hosts.includes(req.headers.host?.split(":")[0])
+    allowedHost(req)
   ) {
     const stream = fs.createReadStream("public" + path);
     res.setHeader("Content-Type", "audio/mpeg");
@@ -65,11 +121,10 @@ const server = http.createServer((req, res) => {
     "/pangolin-cyrillic.woff2": "font/woff2",
     "/style.css": "text/css",
   }[path];
-  if (!type || !hosts.includes(req.headers.host?.split(":")[0]))
-    return res.writeHead(404).end();
+  if (!type || !allowedHost(req)) return res.writeHead(404).end();
   res.writeHead(200, {
     "Content-Type": type + "; charset=utf-8",
-    "Cache-Control": "no-store",
+    "Cache-Control": type === "font/woff2" ? "public,max-age=86400" : "no-store",
   });
   if (
     net &&
@@ -90,17 +145,20 @@ const server = http.createServer((req, res) => {
   );
 });
 const io = new (require("socket.io").Server)(server, {
-  maxHttpBufferSize: 1500000,
-  pingInterval: net ? 10000 : 4000,
-  perMessageDeflate: net ? { threshold: 1024 } : false,
-  pingTimeout: net ? 25000 : 6000,
+  maxHttpBufferSize: 5000000,
+  pingInterval: remoteMode ? 10000 : 4000,
+  perMessageDeflate: false,
+  pingTimeout: remoteMode ? 25000 : 6000,
   allowRequest: (req, done) =>
     done(
       null,
-      hosts.includes(req.headers.host?.split(":")[0]) &&
+      allowedHost(req) &&
         (!req.headers.origin ||
           req.headers.origin === "http://" + req.headers.host ||
-          (net && req.headers.origin === remote)),
+          (remoteMode &&
+            (req.headers.origin === remote ||
+              (cloud &&
+                req.headers.origin === "https://" + req.headers.host)))),
     ),
 });
 const fresh = () => ({
@@ -113,11 +171,26 @@ const fresh = () => ({
   gallery: [],
   seq: 0,
 });
-if (net) io.use(access.authorize);
+if (remoteMode) io.use(access.authorize);
 let s =
-  !net && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : fresh();
-const online = (p) =>
-  p.bot || [...io.sockets.sockets.values()].some((c) => c.data.key === p.key);
+  !remoteMode && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : fresh();
+const GRACE_MS = Number(process.env.GRACE_MS ?? (remoteMode ? 10000 : 0));
+const grace = new Map();
+function clearGrace(key) {
+  if (key != null) {
+    clearTimeout(grace.get(key));
+    grace.delete(key);
+    return;
+  }
+  for (const timer of grace.values()) clearTimeout(timer);
+  grace.clear();
+}
+const connected = (p, except = null) =>
+  p.bot ||
+  [...io.sockets.sockets.values()].some(
+    (c) => c !== except && c.data.key === p.key,
+  );
+const online = (p) => connected(p) || grace.has(p.key);
 const active = () => !["lobby", "end"].includes(s.phase);
 const paused = () =>
   active() && (s.pause || s.players.some((p) => !online(p) && !p.skip));
@@ -254,13 +327,14 @@ function view(c) {
   return v;
 }
 function broadcast() {
-  if (!net) {
+  if (!remoteMode) {
     fs.writeFileSync(file + ".tmp", JSON.stringify(s), { mode: 0o600 });
     fs.renameSync(file + ".tmp", file);
   }
   for (const c of io.sockets.sockets.values()) c.emit("state", view(c));
 }
 function phase(name, seconds) {
+  if (name === "end") clearGrace();
   s.phase = name;
   s.duration = s.left = seconds;
   s.seq++;
@@ -564,12 +638,20 @@ function submit(p, x) {
   broadcast();
 }
 io.on("connection", async (c) => {
-  if (!net)
+  if (!remoteMode)
     c.data.host =
       c.handshake.auth.host === true &&
       ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(c.handshake.address);
   if (c.data.host) {
-    if (net) {
+    if (cloud) {
+      const origin =
+        cloudUrl ||
+        ((c.handshake.headers["x-forwarded-proto"] === "https" ||
+        c.handshake.secure
+          ? "https://"
+          : "http://") + c.handshake.headers.host);
+      c.emit("links", await buildCloudLinks(origin));
+    } else if (net) {
       c.emit("links", liveLinks);
     } else {
       const links = await Promise.all(
@@ -585,9 +667,28 @@ io.on("connection", async (c) => {
     }
   } else if (s.players.some((p) => !p.bot && p.key === c.handshake.auth.key))
     c.data.key = c.handshake.auth.key;
-  if (self(c)) self(c).skip = false;
+  if (self(c)) {
+    clearGrace(c.data.key);
+    self(c).skip = false;
+  }
   c.on("disconnect", () => {
-    if (c.data.key) broadcast();
+    if (!c.data.key) return;
+    const p = self(c);
+    if (!p || connected(p, c)) return;
+    if (active() && GRACE_MS > 0 && !p.skip) {
+      if (!grace.has(p.key)) {
+        grace.set(
+          p.key,
+          setTimeout(() => {
+            grace.delete(p.key);
+            broadcast();
+          }, GRACE_MS),
+        );
+      }
+      return;
+    }
+    clearGrace(p.key);
+    broadcast();
   });
   c.on("join", (x, ack) => {
     if (
@@ -700,6 +801,7 @@ io.on("connection", async (c) => {
         return;
     }
     if (x.type === "lobby") {
+      clearGrace();
       const { players, game, level, used, room, seq } = s;
       s = {
         ...fresh(),
@@ -738,6 +840,7 @@ io.on("connection", async (c) => {
       if (x.type === "game" && [0, 1].includes(x.value)) s.game = x.value;
       if (x.type === "level" && [0, 1, 2].includes(x.value)) s.level = x.value;
       if (x.type === "remove" && Number.isInteger(x.value) && player(x.value)) {
+        clearGrace(player(x.value).key);
         s.players.splice(x.value, 1);
         s.players.forEach((p, i) => (p.i = i));
       }
@@ -801,9 +904,14 @@ setInterval(() => {
     } else io.emit("tick", s.left);
   }
 }, 1000);
-server.listen(port, net ? "127.0.0.1" : process.env.BIND || "0.0.0.0", () => {
+server.listen(port, process.env.BIND || "0.0.0.0", () => {
   const url = "http://127.0.0.1:" + port;
-  if (net)
+  if (cloud) {
+    console.log("DIMBOX Cloud", cloudUrl || url);
+    return;
+  }
+  if (net) {
+    publish("");
     return net.tunnel(
       url,
       (origin) => {
@@ -812,6 +920,15 @@ server.listen(port, net ? "127.0.0.1" : process.env.BIND || "0.0.0.0", () => {
         opened = true;
         const local = url + "/#admin=" + access.admin;
         console.log("Экран ведущего (не пересылайте)", local);
+        console.log(
+          "Приглашение онлайн:",
+          origin + "/?join=" + s.room + "#invite=" + access.invite,
+        );
+        if (ips[0])
+          console.log(
+            "Свой Wi-Fi (телефон ведущего):",
+            "http://" + ips[0] + ":" + port + "/?join=" + s.room + "#invite=" + access.invite,
+          );
         console.log("Для остановки нажмите Ctrl+C");
         if (process.argv.includes("--open")) {
           const cmd =
@@ -828,6 +945,7 @@ server.listen(port, net ? "127.0.0.1" : process.env.BIND || "0.0.0.0", () => {
       },
       probe,
     );
+  }
   console.log("DIMBOX", url, ips);
   if (process.argv.includes("--open")) {
     const win = process.platform === "win32";

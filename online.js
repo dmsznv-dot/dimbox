@@ -1,15 +1,23 @@
 const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
+const readline = require("node:readline");
 
-function access() {
-  const invite = randomUUID(),
-    admin = randomUUID();
+function access(opts = {}) {
+  const invite = opts.invite || randomUUID(),
+    admin = opts.admin ?? randomUUID(),
+    openHost = opts.openHost === true;
   return {
     invite,
     admin,
     authorize(socket, next) {
       const auth = socket.handshake.auth;
-      if (auth?.admin === admin && auth.host === true) socket.data.host = true;
+      if (
+        auth?.host === true &&
+        !auth.watch &&
+        !auth.invite &&
+        (openHost || auth.admin === admin)
+      )
+        socket.data.host = true;
       else if (auth?.invite === invite) {
         socket.data.viewer = auth.watch === true;
         socket.data.host = socket.data.viewer;
@@ -21,110 +29,143 @@ function access() {
 
 // Bind the game first, so a busy port can never publish an unrelated app.
 function connect(local) {
-  return spawn(
-    "ssh",
-    [
-      "-F",
-      process.platform === "win32" ? "NUL" : "/dev/null",
-      "-o",
-      "IdentityAgent=none",
-      "-o",
-      "IdentityFile=none",
-      "-o",
-      "IdentitiesOnly=yes",
-      "-o",
-      "UserKnownHostsFile=.room-known-hosts",
-      "-o",
-      "StrictHostKeyChecking=accept-new",
-      "-o",
-      "BatchMode=yes",
-      "-o",
-      "ExitOnForwardFailure=yes",
-      "-o",
-      "ServerAliveInterval=20",
-      "-o",
-      "ServerAliveCountMax=3",
-      "-R",
-      "80:127.0.0.1:" + new URL(local).port,
-      "nokey@localhost.run",
-      "--",
-      "--output",
-      "json",
-    ],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
+  const args = ["tunnel", "--no-autoupdate", "--url", local];
+  if (process.env.CLOUDFLARED_PROTOCOL)
+    args.push("--protocol", process.env.CLOUDFLARED_PROTOCOL);
+  return spawn(process.env.CLOUDFLARED || "cloudflared", args, {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
 }
 
 function address(line) {
-  try {
-    const event = JSON.parse(line);
-    if (!event.type?.startsWith("run.localhost.tunnel.")) return;
-    const domain = event.data?.address;
-    if (
-      typeof domain === "string" &&
-      /^[a-z0-9-]+(?:\.app)?\.lhr\.life$/i.test(domain)
-    )
-      return "https://" + domain;
-  } catch {}
+  if (typeof line !== "string") return;
+  const match = line.match(
+    /\bhttps:\/\/([a-z0-9-]+)\.trycloudflare\.com(?=$|[\s|"')\]}])/i,
+  );
+  if (match) return "https://" + match[1].toLowerCase() + ".trycloudflare.com";
 }
 
-function tunnel(local, ready, probe) {
-  let child;
+function tunnel(local, ready, probe, opts = {}) {
+  const spawnTunnel = opts.connect || connect;
+  const checkHealth =
+    opts.verify ||
+    (async (origin) => {
+      const res = await fetch(origin + "/room-health", {
+        signal: AbortSignal.timeout(8000),
+        redirect: "error",
+        cache: "no-store",
+      });
+      return res.ok && (await res.text()) === probe;
+    });
+  const startupMs = opts.startupMs ?? 60000;
+  const retryMs = opts.retryMs ?? 1500;
+  const restartMs = opts.restartMs ?? 5000;
+  let child,
+    restartTimer,
+    stopped = false;
+
   function start() {
-    const ssh = (child = connect(local));
+    if (stopped) return;
+    const proc = (child = spawnTunnel(local));
     let candidate = "",
+      registered = false,
+      published = false,
+      missing = false,
+      warnedBlocked = false,
+      lastError = "",
       timer,
-      attempts = 0,
       generation = 0;
-    const registration = setTimeout(() => ssh.kill(), 45000);
-    function stop() {
+    const registration = setTimeout(() => {
+      if (!published) proc.kill();
+    }, startupMs);
+
+    function onClose() {
       clearTimeout(registration);
       clearTimeout(timer);
       generation++;
-      ready("");
-      setTimeout(start, 5000);
+      if (!published && lastError && !warnedBlocked)
+        console.error("cloudflared:", lastError.trim());
+      if (published) ready("");
+      if (!stopped && !missing) restartTimer = setTimeout(start, restartMs);
     }
-    ssh.once("close", stop);
-    ssh.on("error", () => console.error("Не удалось запустить SSH"));
-    ssh.stderr.resume();
-    async function check(version) {
+
+    proc.once("close", onClose);
+    proc.on("error", (err) => {
+      clearTimeout(registration);
+      clearTimeout(timer);
+      if (err?.code === "ENOENT") {
+        missing = true;
+        console.error(
+          "Не найден cloudflared. Установите его:\n" +
+            "  macOS:   brew install cloudflared\n" +
+            "  Windows: winget install Cloudflare.cloudflared",
+        );
+        if (!opts.noSignals) process.exit(1);
+      } else {
+        console.error("Не удалось запустить cloudflared:", err?.message || err);
+      }
+    });
+
+    async function verify(version) {
       let ok = false;
       try {
-        const res = await fetch(candidate + "/room-health", {
-          signal: AbortSignal.timeout(12000),
-          redirect: "error",
-          cache: "no-store",
-        });
-        ok = res.ok && (await res.text()) === probe;
+        ok = await checkHealth(candidate);
       } catch {}
-      if (version !== generation) return;
+      if (version !== generation || stopped) return;
       if (ok) {
-        attempts = 0;
-        ready(candidate);
-      } else if (++attempts >= 3) {
-        ready("");
-        ssh.kill();
-        return;
-      } else if (attempts === 2) ready("");
-      timer = setTimeout(() => check(version), ok ? 25000 : 4000);
-    }
-    require("node:readline")
-      .createInterface({ input: ssh.stdout })
-      .on("line", (line) => {
-        const next = address(line);
-        if (!next || next === candidate || ssh.exitCode !== null || ssh.killed)
-          return;
         clearTimeout(registration);
-        clearTimeout(timer);
-        ready("");
+        published = true;
+        ready(candidate);
+        // Once published, let cloudflared manage edge reconnects itself
+        // without tearing down the live domain or kicking players out.
+        return;
+      }
+      timer = setTimeout(() => verify(version), retryMs);
+    }
+
+    function beginVerify() {
+      if (!candidate || !registered || published) return;
+      clearTimeout(timer);
+      verify(++generation);
+    }
+
+    function onLine(line) {
+      if (/\bERR\b/i.test(line)) lastError = line;
+      if (!warnedBlocked && /hard_fail=true/i.test(line)) {
+        warnedBlocked = true;
+        console.error(
+          "cloudflared не может подключиться к Cloudflare Edge (порт 7844 UDP/TCP заблокирован провайдером или не проходит через VPN).",
+        );
+      }
+      const next = address(line);
+      if (next && next !== candidate && proc.exitCode === null && !proc.killed) {
         candidate = next;
-        attempts = 0;
-        check(++generation);
-      });
+        published = false;
+        beginVerify();
+      }
+      if (!registered && /Registered tunnel connection/i.test(line)) {
+        registered = true;
+        beginVerify();
+      }
+    }
+
+    for (const stream of [proc.stdout, proc.stderr])
+      if (stream)
+        readline.createInterface({ input: stream }).on("line", onLine);
   }
+
   start();
-  process.on("exit", () => child?.kill());
-  for (const event of ["SIGINT", "SIGTERM", "SIGHUP"])
-    process.once(event, () => process.exit(0));
+  const cleanup = () => {
+    stopped = true;
+    clearTimeout(restartTimer);
+    child?.kill();
+  };
+  if (!opts.noSignals) {
+    process.on("exit", cleanup);
+    for (const event of ["SIGINT", "SIGTERM", "SIGHUP"])
+      process.once(event, () => process.exit(0));
+  }
+  return cleanup;
 }
+
 module.exports = { access, tunnel, address };
