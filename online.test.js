@@ -26,3 +26,21 @@ test("Онлайн — новый ключ на запуск, инвайт не 
   );
   assert.equal(role({ admin: room.admin, host: true }), "host");
 });
+test("Туннель принимает повторную регистрацию, игнорирует произвольные ссылки", () => {
+  const { address } = require("./online");
+  const line = (address) =>
+    JSON.stringify({
+      type: "run.localhost.tunnel.registered",
+      data: { address },
+    });
+  assert.equal(
+    address(line("first.app.lhr.life")),
+    "https://first.app.lhr.life",
+  );
+  assert.equal(
+    address(line("second.app.lhr.life")),
+    "https://second.app.lhr.life",
+  );
+  assert.equal(address(line("other.app.lhr.life.example.com")), undefined);
+  assert.equal(address("https://fake.lhr.life"), undefined);
+});

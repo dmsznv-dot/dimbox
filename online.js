@@ -20,8 +20,8 @@ function access() {
 }
 
 // Bind the game first, so a busy port can never publish an unrelated app.
-function tunnel(local, ready) {
-  const child = spawn(
+function connect(local) {
+  return spawn(
     "ssh",
     [
       "-F",
@@ -53,38 +53,78 @@ function tunnel(local, ready) {
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );
-  let started = false;
-  const lines = require("node:readline").createInterface({
-    input: child.stdout,
-  });
-  lines.on("line", (line) => {
-    if (started) return;
-    const domain = line.match(/\b[a-z0-9-]+(?:\.app)?\.lhr\.life\b/i)?.[0];
-    if (domain) {
-      started = true;
-      ready("https://" + domain);
+}
+
+function address(line) {
+  try {
+    const event = JSON.parse(line);
+    if (!event.type?.startsWith("run.localhost.tunnel.")) return;
+    const domain = event.data?.address;
+    if (
+      typeof domain === "string" &&
+      /^[a-z0-9-]+(?:\.app)?\.lhr\.life$/i.test(domain)
+    )
+      return "https://" + domain;
+  } catch {}
+}
+
+function tunnel(local, ready, probe) {
+  let child;
+  function start() {
+    const ssh = (child = connect(local));
+    let candidate = "",
+      timer,
+      attempts = 0,
+      generation = 0;
+    const registration = setTimeout(() => ssh.kill(), 45000);
+    function stop() {
+      clearTimeout(registration);
+      clearTimeout(timer);
+      generation++;
+      ready("");
+      setTimeout(start, 5000);
     }
-  });
-  child.stderr.on("data", (data) => {
-    if (/failed|error|denied|timed out|closed/i.test(data.toString()))
-      console.error("SSH:", data.toString().slice(0, 200));
-  });
-  child.on("error", () => {
-    console.error("Установите OpenSSH и повторите запуск.");
-    process.exit(1);
-  });
-  child.on("exit", () => {
-    console.error("Онлайн-комната закрыта.");
-    process.exit(started ? 0 : 1);
-  });
-  process.on("exit", () => child.kill());
+    ssh.once("close", stop);
+    ssh.on("error", () => console.error("Не удалось запустить SSH"));
+    ssh.stderr.resume();
+    async function check(version) {
+      let ok = false;
+      try {
+        const res = await fetch(candidate + "/room-health", {
+          signal: AbortSignal.timeout(12000),
+          redirect: "error",
+          cache: "no-store",
+        });
+        ok = res.ok && (await res.text()) === probe;
+      } catch {}
+      if (version !== generation) return;
+      if (ok) {
+        attempts = 0;
+        ready(candidate);
+      } else if (++attempts >= 3) {
+        ready("");
+        ssh.kill();
+        return;
+      } else if (attempts === 2) ready("");
+      timer = setTimeout(() => check(version), ok ? 25000 : 4000);
+    }
+    require("node:readline")
+      .createInterface({ input: ssh.stdout })
+      .on("line", (line) => {
+        const next = address(line);
+        if (!next || next === candidate || ssh.exitCode !== null || ssh.killed)
+          return;
+        clearTimeout(registration);
+        clearTimeout(timer);
+        ready("");
+        candidate = next;
+        attempts = 0;
+        check(++generation);
+      });
+  }
+  start();
+  process.on("exit", () => child?.kill());
   for (const event of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.once(event, () => process.exit(0));
-  setTimeout(() => {
-    if (!started) {
-      console.error("Не удалось получить адрес комнаты.");
-      process.exit(1);
-    }
-  }, 45000).unref();
 }
-module.exports = { access, tunnel };
+module.exports = { access, tunnel, address };

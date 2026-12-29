@@ -8,7 +8,25 @@ const bots = require("./bots");
 const QR = require("qrcode");
 const net = process.argv.includes("--online") ? require("./online") : null;
 const access = net?.access();
-let remote = "";
+let remote = "",
+  opened = false;
+const probe = id();
+let liveLinks = [];
+async function publish(origin) {
+  if (remote === origin) return;
+  hosts.splice(2);
+  remote = origin;
+  liveLinks = [];
+  if (origin) {
+    hosts.push(new URL(origin).hostname);
+    const url = origin + "/?join=" + s.room + "#invite=" + access.invite;
+    const qr = await QR.toDataURL(url, { width: 360, margin: 2 });
+    if (remote !== origin) return;
+    liveLinks = [{ url, qr, online: true }];
+  }
+  for (const c of io.sockets.sockets.values())
+    if (c.data.host) c.emit("links", liveLinks);
+}
 const port = Number(process.env.PORT || (net ? 3100 : 3000)),
   file = net ? ".room-online.json" : process.env.SAVE || ".room.json";
 const ips = Object.values(os.networkInterfaces())
@@ -21,6 +39,10 @@ ips.sort(
 const hosts = ["localhost", "127.0.0.1", ...(net ? [] : ips)];
 const server = http.createServer((req, res) => {
   const path = req.url.split("?")[0];
+  if (net && path === "/room-health") {
+    res.setHeader("Cache-Control", "no-store");
+    return res.end(probe);
+  }
   if (
     /^\/audio\/(carnival|lagoa|leblon|suvaco)\.mp3$/.test(path) &&
     hosts.includes(req.headers.host?.split(":")[0])
@@ -548,14 +570,7 @@ io.on("connection", async (c) => {
       ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(c.handshake.address);
   if (c.data.host) {
     if (net) {
-      const url = remote + "/?join=" + s.room + "#invite=" + access.invite;
-      c.emit("links", [
-        {
-          url,
-          qr: await QR.toDataURL(url, { width: 360, margin: 2 }),
-          online: true,
-        },
-      ]);
+      c.emit("links", liveLinks);
     } else {
       const links = await Promise.all(
         (ips.length ? ips : ["127.0.0.1"]).map(async (ip) => {
@@ -789,25 +804,30 @@ setInterval(() => {
 server.listen(port, net ? "127.0.0.1" : process.env.BIND || "0.0.0.0", () => {
   const url = "http://127.0.0.1:" + port;
   if (net)
-    return net.tunnel(url, (origin) => {
-      remote = origin;
-      hosts.push(new URL(origin).hostname);
-      const local = url + "/#admin=" + access.admin;
-      console.log("Экран ведущего (не пересылайте)", local);
-      console.log("Для остановки нажмите Ctrl+C");
-      if (process.argv.includes("--open")) {
-        const cmd =
-          process.platform === "win32"
-            ? "explorer.exe"
-            : process.platform === "darwin"
-              ? "open"
-              : "xdg-open";
-        require("node:child_process")
-          .spawn(cmd, [local], { stdio: "ignore" })
-          .on("error", () => console.log("Откройте ссылку выше"))
-          .unref();
-      }
-    });
+    return net.tunnel(
+      url,
+      (origin) => {
+        publish(origin);
+        if (!origin || opened) return;
+        opened = true;
+        const local = url + "/#admin=" + access.admin;
+        console.log("Экран ведущего (не пересылайте)", local);
+        console.log("Для остановки нажмите Ctrl+C");
+        if (process.argv.includes("--open")) {
+          const cmd =
+            process.platform === "win32"
+              ? "explorer.exe"
+              : process.platform === "darwin"
+                ? "open"
+                : "xdg-open";
+          require("node:child_process")
+            .spawn(cmd, [local], { stdio: "ignore" })
+            .on("error", () => console.log("Откройте ссылку выше"))
+            .unref();
+        }
+      },
+      probe,
+    );
   console.log("DIMBOX", url, ips);
   if (process.argv.includes("--open")) {
     const win = process.platform === "win32";
