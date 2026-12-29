@@ -1,16 +1,15 @@
-// The first and second collections use adjacent edges of the same player cycle.
-// For an odd table, one shirt waits for the next collection.
-function opening(order, round) {
-  const pool = order
-    .map((i) => "1-" + i)
-    .concat(
-      (order.length % 2 ? order : [...order.slice(1), order[0]]).map(
-        (i) => "2-" + i,
-      ),
+// Shift new designs by one seat so nobody faces their own first design.
+function opening(order, round, gallery = []) {
+  const first = order.map((i) => "1-" + i);
+  if (round === 1)
+    return Array.from({ length: Math.floor(order.length / 2) }, (_, i) =>
+      first.slice(2 * i, 2 * i + 2),
     );
-  const pairs = order.map((_, i) => pool.slice(i * 2, i * 2 + 2));
-  const split = Math.floor(order.length / 2);
-  return round === 1 ? pairs.slice(0, split) : pairs.slice(split);
+  const priority = (id) =>
+    gallery.find((d) => d.id === id)?.openingLoss ? 0 : 1;
+  return first
+    .map((id, i) => [id, "2-" + order[(i + 1) % order.length]])
+    .sort(([a], [b]) => priority(a) - priority(b));
 }
 
 // Find a cycle with as few same-designer pairings as possible (at most eight nodes).

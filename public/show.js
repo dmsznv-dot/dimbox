@@ -1,7 +1,7 @@
 const cues = {
   write: ["Ручки на старт!", "Два ответа. Один шанс рассмешить зал."],
   paint: ["Время рисовать!", "Нарисуй до трёх принтов на телефоне."],
-  lines: ["Нужна надпись!", "Напиши от одного до шести слоганов."],
+  lines: ["Нужна надпись!", "Пиши слоганы, пока есть время!"],
   make: ["На подиум!", "Соедини чужой рисунок и слоган."],
   drum: ["И побеждает…", ""],
   scores: ["Промежуточный счёт", ""],
@@ -36,7 +36,7 @@ const banter = {
     "Смелее! Ластик на твоей стороне.",
   ],
   lines: [
-    "До шести слоганов. Хватит и одного!",
+    "Больше слоганов — больше выбор во втором раунде!",
     "Напиши то, что не скажешь начальнику.",
     "А теперь подпишем этот хаос!",
   ],
@@ -71,11 +71,19 @@ const stagesOfShow = [
   "Гранд-финал",
 ];
 function lineFor(v) {
+  if (v.special && v.phase === "intro")
+    return "Про своих! Каждый сегодня станет героем шутки!";
+  if (v.special && v.phase === "write")
+    return "По двести за голос. Друзей бережём, шутки не жалеем!";
+  if (v.game && v.round === 2 && v.phase === "paint")
+    return "Один рисунок. Минута на шедевр!";
+  if (v.game && v.round === 2 && v.phase === "make")
+    return "Новый принт или старый запас? Выбирай!";
   if (v.game && v.phase === "intro")
     return [
       "",
       "Сначала каждой футболке — свой выход!",
-      "Знакомим зал со второй коллекцией!",
+      "Один новый принт. Слоганы берём из запаса!",
       "Две дуэли на дизайн. Лидер идёт в финал!",
       "Всё с нуля! Ещё один билет в финал!",
       "Две лиги. Один чемпион. Решает зал!",
@@ -283,7 +291,7 @@ function interlude() {
     subtitle = [
       "",
       "У каждой работы есть второй шанс",
-      "Завершаем первые показы",
+      "Один новый рисунок и запас слоганов",
       "3 балла за победу, 1 за ничью. Лидер выходит в финал.",
       "Счёт в лиге с нуля. Лидер выходит в финал.",
       "Победителя выбирает зал",
@@ -291,6 +299,10 @@ function interlude() {
   }
   if (!s.game && s.phase === "intro")
     title = ["", "Открытый микрофон", "Двойной гонорар", "На бис!"][s.round];
+  if (s.special && s.phase === "intro") {
+    title = "Про своих";
+    subtitle = "Каждому по шутке · 200 очков за голос";
+  }
   const finalists =
     s.phase === "scores"
       ? [...s.players].sort((a, b) => b.score - a.score)
@@ -330,7 +342,7 @@ function telecast(html) {
       heading = s.round === 3 ? "Последняя шутка" : "Пишем шутки!";
     if (phase === "write" && s.round === 3)
       detail = "Один ответ. Рассмеши всех!";
-    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : (s.game ? "Раунд " : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
+    html = `<section class="announce"><small>${games[s.game]}　/　${s.round === 3 ? "Финал" : (s.game ? "Раунд " : s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
   return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (scene && s.game) ? "" : cast()}`;
@@ -552,6 +564,6 @@ function comedyStage() {
     })
     .join("");
   return `<section class="club ${s.round === 3 ? "encore" : ""} ${result ? "settled" : ""}" style="--cols:${s.duel.length >= 7 ? 4 : s.duel.length === 3 || s.duel.length > 4 ? 3 : 2}">
- <div class="clubLine"><b>ВБРОС</b><span>${s.round === 3 ? "На бис" : "Сет " + s.round + " · " + (s.index + 1) + "/" + s.total}</span><strong>${status}</strong></div>
+ <div class="clubLine"><b>ВБРОС</b><span>${s.special ? "Про своих" : s.round === 3 ? "На бис" : "Сет " + s.round + " · " + (s.index + 1) + "/" + s.total}</span><strong>${status}</strong></div>
  <h2>${esc(s.question)}</h2><div class="answers">${cards}</div>${crowd}</section>`;
 }

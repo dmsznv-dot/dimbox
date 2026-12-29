@@ -88,8 +88,8 @@ const shuffle = (a) => {
 const player = (i) => s.players[i];
 const ready = (p) => p.input != null || (s.phase === "vote" && !eligible(p));
 const eligible = (p) =>
-  (!s.game && s.round === 3) || !s.duel?.some((d) => d.author === p.i);
-const quota = () => (s.players.length <= 3 ? 3 : s.players.length <= 6 ? 2 : 1);
+  s.game || s.round === 3 || !s.duel?.some((d) => d.author === p.i);
+const quota = () => (s.round === 2 ? 1 : 3);
 function view(c) {
   const p = self(c),
     host = c.data.host;
@@ -133,6 +133,8 @@ function view(c) {
     owner: !!p && p === owner(),
     paused: !!paused(),
     manual: s.pause,
+    personal: s.personal !== false,
+    special: !!s.special,
     quota: quota(),
     duration: s.duration,
     resolution: phase === "result" ? s.resolution : null,
@@ -194,7 +196,12 @@ function phase(name, seconds) {
   for (const p of s.players) p.input = null;
 }
 function round() {
-  s.round++;
+  if (!s.game && s.round === 2 && !s.special && s.personal !== false)
+    s.special = true;
+  else {
+    s.special = false;
+    s.round++;
+  }
   s.index = 0;
   phase("intro", 4);
 }
@@ -212,11 +219,13 @@ function beginRound() {
   const n = s.players.length;
   if (s.game) {
     for (const p of s.players) p.savedArt = [];
-    return phase("paint", quota() * 40 + 25);
+    return phase("paint", quota() * 60);
   }
   s.total = s.round === 3 ? 1 : n;
-  s.questions = Array.from({ length: s.total }, () => draw(s, s.round === 3));
   const order = shuffle(s.players);
+  s.questions = Array.from({ length: s.total }, (_, i) =>
+    draw(s, s.round === 3, s.special ? order[(i + 1) % n].name : null),
+  );
   order.forEach((p, i) => (p.tasks = s.round === 3 ? [0] : [i, (i + 1) % n]));
   phase("write", s.round === 3 ? 65 : 105);
 }
@@ -299,7 +308,8 @@ function tally() {
       const entry = s.gallery.find((g) => g.id === d.id);
       entry.support += d.count;
       entry.wins += Number(d === win);
-      if (s.round <= 2) entry.group = d === win ? 3 : 4;
+      if (s.round === 1) entry.openingLoss = d !== win;
+      else if (s.round === 2) entry.group = d === win ? 3 : 4;
       else if (s.round < 5)
         tournament.record(
           entry,
@@ -321,14 +331,53 @@ function tally() {
   phase("result", s.game ? 7 : 8);
 }
 function deal() {
-  const pool = s.players.flatMap((p) =>
-    p.input.map((text) => ({ text, by: p.i })),
+  if (s.round === 1)
+    s.pool = s.players.flatMap((p) =>
+      p.input.map((text) => ({ text, by: p.i })),
+    );
+  const unused = s.pool.filter(
+    (l) => !s.gallery.some((d) => d.shirt.text === l.text),
   );
-  for (const p of s.players)
+  const spare = [
+    "У меня выходной",
+    "Всё по плану",
+    "Это не я",
+    "Без паники",
+    "Потом объясню",
+    "Так было",
+    "Это мой размер",
+    "Почти шедевр",
+    "Не гладить",
+    "В эфире Бип",
+  ];
+  for (const p of s.players) {
+    const lines = [
+      ...new Map(
+        shuffle(unused.filter((a) => a.by !== p.i)).map((a) => [a.text, a]),
+      ).values(),
+    ].slice(0, 8);
+    if (!lines.length)
+      lines.push(
+        ...shuffle(
+          spare.filter(
+            (text) =>
+              !s.gallery.some((d) => d.shirt.text === text) &&
+              !lines.some((l) => l.text === text),
+          ),
+        )
+          .slice(0, 2 - lines.length)
+          .map((text) => ({ text, by: -1 })),
+      );
+    const art = s.art.filter((a) => a.by !== p.i);
+    const fresh = shuffle(art.filter((a) => a.round === s.round));
     p.hand = {
-      art: shuffle(s.art.filter((a) => a.by !== p.i)).slice(0, 5),
-      lines: shuffle(pool.filter((a) => a.by !== p.i)).slice(0, 6),
+      art: [
+        ...fresh.slice(0, 1),
+        ...shuffle(art.filter((a) => a !== fresh[0])),
+      ].slice(0, 6),
+      lines,
     };
+  }
   phase("make", 60);
 }
 function advance() {
@@ -355,15 +404,32 @@ function advance() {
       );
       return vote();
     case "paint":
-      s.art = ps.flatMap((p) =>
-        (p.input || p.savedArt || []).map((src) => ({ src, by: p.i })),
+      const old =
+        s.round === 2
+          ? s.art.filter(
+              (a) =>
+                a.round === 1 && !s.gallery.some((d) => d.shirt.src === a.src),
+            )
+          : [];
+      s.art = old.concat(
+        ps.flatMap((p) =>
+          (p.input || p.savedArt || []).map((src) => ({
+            src,
+            by: p.i,
+            round: s.round,
+          })),
+        ),
       );
       if (new Set(s.art.map((a) => a.by)).size < 2) {
         s.duration = s.left = 20;
         return;
       }
-      return phase("lines", 60);
+      if (s.round === 2) return deal();
+      for (const p of ps) p.savedLines = [];
+      return phase("lines", 90);
     case "lines":
+      for (const p of ps)
+        if (!p.input && p.savedLines?.length) p.input = p.savedLines;
       if (ps.filter((p) => p.input).length < 2) {
         s.duration = s.left = 20;
         return;
@@ -387,7 +453,7 @@ function advance() {
         d.seed = s.seeds.pop();
         s.gallery.push(d);
       });
-      s.schedule = tournament.opening(s.order, s.round);
+      s.schedule = tournament.opening(s.order, s.round, s.gallery);
       s.total = s.schedule.length;
       return vote();
     case "vote":
@@ -437,7 +503,7 @@ function submit(p, x) {
   )
     p.input = x;
   if (s.phase === "make") p.input = shirt(p, x);
-  if (Array.isArray(x) && x.length <= 6) {
+  if (Array.isArray(x) && x.length <= (s.phase === "lines" ? 128 : 6)) {
     if (
       s.phase === "paint" &&
       x.length &&
@@ -514,6 +580,35 @@ io.on("connection", async (c) => {
     if (!c.data.host) {
       const p = self(c);
       if (!p) return;
+      if (x.type === "react") {
+        if (
+          !s.round ||
+          paused() ||
+          !Number.isInteger(x.value) ||
+          x.value < 0 ||
+          x.value >= 6 ||
+          Date.now() - (c.data.lastReaction || 0) < 700
+        )
+          return;
+        c.data.lastReaction = Date.now();
+        for (const target of io.sockets.sockets.values())
+          if (target.data.host)
+            target.volatile.emit("reaction", { i: p.i, icon: x.value });
+        return;
+      }
+      if (
+        x.type === "phrases" &&
+        s.phase === "lines" &&
+        !p.input &&
+        !paused() &&
+        Array.isArray(x.value)
+      ) {
+        p.savedLines = x.value
+          .slice(0, 128)
+          .map((t) => clean(t, 48))
+          .filter(Boolean);
+        return;
+      }
       if (x.type === "alias" && s.phase === "lobby") {
         const nick = clean(x.value, 16);
         if (
@@ -558,7 +653,7 @@ io.on("connection", async (c) => {
       if (x.type === "submit") return submit(p, x.value);
       if (
         p !== owner() ||
-        !["start", "lobby", "pause", "skip"].includes(x.type)
+        !["start", "lobby", "pause", "skip", "personal"].includes(x.type)
       )
         return;
     }
@@ -566,6 +661,7 @@ io.on("connection", async (c) => {
       const { players, game, level, used, room, seq } = s;
       s = {
         ...fresh(),
+        personal: s.personal,
         game,
         level,
         used,
@@ -596,6 +692,7 @@ io.on("connection", async (c) => {
           awards: [],
         });
       }
+      if (x.type === "personal") s.personal = !!x.value;
       if (x.type === "game" && [0, 1].includes(x.value)) s.game = x.value;
       if (x.type === "level" && [0, 1, 2].includes(x.value)) s.level = x.value;
       if (x.type === "remove" && Number.isInteger(x.value) && player(x.value)) {

@@ -33,7 +33,7 @@ test("Принты читаются как PNG с прозрачным фоно�
     for (let i = 0; i < 8; i++) {
       const p = { i, hand: { art: [{}], lines: [{}] } };
       const images = bots.move({ phase: "paint", round }, p);
-      assert.equal(new Set(images).size, 2);
+      assert.equal(new Set(images).size, 3);
       for (const src of images) {
         const img = PNG.sync.read(Buffer.from(src.split(",")[1], "base64"));
         assert.equal(img.data[3], 0);

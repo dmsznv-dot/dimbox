@@ -4,7 +4,14 @@ const { opening, league, ranking, record } = require("./tournament");
 for (let n = 3; n <= 8; n++)
   test("Уникальные пары и второй шанс · " + n, () => {
     const order = Array.from({ length: n }, (_, i) => i),
-      matches = [...opening(order, 1), ...opening(order, 2)];
+      first = opening(order, 1),
+      lost = first.map(([id]) => ({ id, openingLoss: true })),
+      matches = opening(order, 2, lost);
+    assert.deepEqual(
+      matches.slice(0, lost.length).map(([id]) => id),
+      lost.map((d) => d.id),
+    );
+    assert.equal(new Set(first.flat()).size, 2 * Math.floor(n / 2));
     assert.equal(new Set(matches.flat()).size, 2 * n);
     const authors = matches.map((pair) =>
       pair

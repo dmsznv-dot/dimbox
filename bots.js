@@ -181,7 +181,11 @@ function move(s, p) {
     case "write":
       return p.tasks.map((i) => answer(s.questions[i], p, s));
     case "paint":
-      return [sprite(p.i + s.round * 7), sprite(p.i + s.round * 7 + 3)];
+      return [
+        sprite(p.i + s.round * 7),
+        sprite(p.i + s.round * 7 + 3),
+        sprite(p.i + s.round * 7 + 6),
+      ];
     case "lines":
       return [0, 1, 2].map(
         (n) => lines[(3 * p.i + n + 11 * s.round) % lines.length],
@@ -196,7 +200,7 @@ function move(s, p) {
       };
     case "vote": {
       const options = s.duel
-        .map((d, i) => (d.author === p.i ? -1 : i))
+        .map((d, i) => (!s.game && d.author === p.i ? -1 : i))
         .filter((i) => i >= 0);
       return options[rand(options.length)];
     }

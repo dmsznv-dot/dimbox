@@ -16,3 +16,12 @@ test("Банк заданий", () => {
     }
   }
 });
+test("Имена появляются только в персональном сете", () => {
+  for (let level = 0; level < 3; level++) {
+    const s = { level, used: {}, players: [{ name: "Игрок" }] };
+    for (let i = 0; i < 100; i++) {
+      assert.match(draw(s, false, "Гость$&"), /Гость\$&/);
+      assert.doesNotMatch(draw(s, i % 2 === 0), /Игрок|Гость|@|null/);
+    }
+  }
+});

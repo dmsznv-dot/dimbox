@@ -148,6 +148,14 @@ const proc = spawn(process.execPath, ["server.js"], {
 
     for (const game of process.argv.includes("--shirts") ? [1] : [0, 1]) {
       await h.locator(".card").nth(game).click();
+      if (!game) {
+        await ps[0].getByText(/Раунд «Про своих»/).click();
+        await h.waitForFunction(() => !s.personal);
+        if (!large) {
+          await h.getByText(/Раунд «Про своих»/).click();
+          await ps[0].waitForFunction(() => s.personal);
+        }
+      }
       await ps[0].locator("#stage .primary").click();
       await h.waitForFunction(() => s.phase !== "lobby");
       await ps[0].locator("#tools button").click();
@@ -156,8 +164,10 @@ const proc = spawn(process.execPath, ["server.js"], {
       await ps[0].getByText("Продолжить", { exact: true }).click();
       await h.waitForFunction(() => !s.paused);
       await h.waitForFunction(() => window.signal());
+      await ps[0].locator("#cheers button").first().click();
+      await h.waitForSelector(".cheer");
       let reloaded = false;
-      for (let n = 0; n < 130; n++) {
+      for (let n = 0; n < 180; n++) {
         let { phase, seq } = await h.evaluate(() => s);
         console.log(phase, seq);
         if (
@@ -244,7 +254,7 @@ const proc = spawn(process.execPath, ["server.js"], {
             assert.equal(await h.locator(".cast").count(), 0);
             for (const p of ps)
               if (await p.evaluate(() => s.mine.some(Boolean)))
-                assert.equal(await p.locator(".sitOut").count(), 1);
+                assert.equal(await p.locator("button.answer").count(), 2);
           }
 
           assert.ok(
@@ -267,6 +277,14 @@ const proc = spawn(process.execPath, ["server.js"], {
             );
           }
           if (!game) {
+            if (await h.evaluate(() => s.special && s.index === 0)) {
+              await Promise.all(
+                ps.map((p, i) => p.locator("#cheers button").nth(i).click()),
+              );
+              await h.waitForSelector(".cheer");
+              await h.waitForTimeout(550);
+              await h.screenshot({ path: temp + "/reaction.png" });
+            }
             if (await h.evaluate(() => s.index === s.total - 1))
               await h.waitForFunction(() =>
                 [...document.querySelectorAll(".receipt strong")].every(
@@ -284,8 +302,7 @@ const proc = spawn(process.execPath, ["server.js"], {
             assert.equal(await h.locator(".cast").count(), 0);
             assert.ok(
               await h.evaluate(() => {
-                const total =
-                  s.players.length - new Set(s.duel.map((d) => d.author)).size;
+                const total = s.players.length;
                 return s.duel.every(
                   (d) =>
                     d.voters.length === d.count &&
@@ -350,7 +367,10 @@ const proc = spawn(process.execPath, ["server.js"], {
                 );
               await p.click("form button");
             } else if (phase === "vote")
-              await p.locator("button.answer").first().click();
+              await p
+                .locator("button.answer")
+                .nth(await p.evaluate(() => (s.game && s.mine[1] ? 1 : 0)))
+                .click();
             else if (phase === "paint") {
               assert.equal(
                 await p.evaluate(
@@ -360,7 +380,10 @@ const proc = spawn(process.execPath, ["server.js"], {
                 "none",
               );
               const quota = await p.evaluate(() => s.quota);
-              assert.equal(quota, large ? 1 : 3);
+              assert.equal(
+                quota,
+                await p.evaluate(() => (s.round === 1 ? 3 : 1)),
+              );
               for (let art = 0; art < quota; art++) {
                 await p.waitForFunction((q) => s.completed === q, art);
                 const r = await p.locator("#pad").boundingBox();
@@ -371,9 +394,19 @@ const proc = spawn(process.execPath, ["server.js"], {
                 await p.click(".primary");
               }
             } else if (phase === "make") {
+              assert.ok(
+                await p.evaluate(() =>
+                  [...s.hand.art, ...s.hand.lines].every((a) => a.by !== s.me),
+                ),
+              );
               await p.click('[data-a="1"]');
-              await p.click('[data-l="1"]');
-              assert.ok(await p.evaluate(() => model.a === 1 && model.l === 1));
+              const line = await p.evaluate(() =>
+                Math.min(1, s.hand.lines.length - 1),
+              );
+              await p.click('[data-l="' + line + '"]');
+              assert.ok(
+                await p.evaluate((l) => model.a === 1 && model.l === l, line),
+              );
               await p.screenshot({
                 path: temp + "/studio.png",
                 animations: "disabled",

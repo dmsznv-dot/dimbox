@@ -52,7 +52,7 @@ function control(text, type, value, cls = "", off = false) {
   return button(text, "act('" + type + "'," + value + ")", cls, off);
 }
 function name(i) {
-  return esc(s.players[i].name);
+  return i === -1 ? "Бип" : esc(s.players[i].name);
 }
 function people(remove = false) {
   return (
@@ -73,8 +73,8 @@ function lobby() {
   const link = links[ip],
     ok = s.players.length >= 3 && s.players.every((p) => p.online);
   return `<div class="grid"><section class="box"><div class="row"><small>01　Выберите игру</small></div>
- <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "~ 15 мин" : "~ 12 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
- ${s.game ? '<p>Две коллекции, две лиги и гранд-финал. Даже если первая дуэль проиграна, титул ещё можно взять!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор, мат и личные вопросы · 18+"][s.level] + "</p>"}
+ <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "15–22 мин" : s.personal ? "15–25 мин" : "10–18 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
+ ${s.game ? '<p>Три принта, запас слоганов и один новый принт во втором раунде. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор и мат · 18+"][s.level] + "</p>" + personalSwitch()}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
  <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код</p>
@@ -104,7 +104,9 @@ const title = () =>
     ? stagesOfShow[s.round]
     : s.round === 3
       ? "Финал"
-      : "Сет " + s.round + " из 3") +
+      : s.special
+        ? "Про своих"
+        : "Сет " + s.round) +
   "</span>";
 const prompts = {
   write: "Придумайте ответы",
@@ -138,7 +140,7 @@ function waiting() {
 }
 function fields() {
   const tasks =
-    s.tasks || Array.from({ length: 6 }, (_, i) => "Слоган " + (i + 1));
+    s.tasks || Array.from({ length: 3 }, (_, i) => "Слоган " + (i + 1));
   return (
     title() +
     "<h2>" +
@@ -146,7 +148,7 @@ function fields() {
     '</h2><form class="writing" onsubmit="submitText(event)">' +
     (s.tasks
       ? ""
-      : '<p class="muted">Хватит одного. Можно придумать до шести.</p>') +
+      : '<p class="muted">Пиши сколько успеешь. Запас пойдёт во второй раунд.</p>') +
     tasks
       .map(
         (q, i) =>
@@ -182,11 +184,11 @@ function runway() {
     return `<section class="matchup"><div class="duelBar">${title()}<h3>Ничья · по 1 баллу в лиге</h3></div><div class="match">${s.duel.map((d, i) => `<article class="look tied"><canvas class="shirt" id="shirt${i}"></canvas><div class="votes">${d.voters.map((v) => `<span style="--t:${colors[v]}">${name(v)} +${d.rate}</span>`).join("")}</div><b class="tally">${name(d.author)} · +${d.points}</b></article>`).join("")}</div></section>`;
   const d = s.duel[s.winner];
   return `<section class="reveal from${s.winner}">
- <div class="laurels"><small>${s.resolution || (s.round === 5 ? "Победа в гранд-финале" : s.round < 3 ? "Путёвка в лигу победителей" : "Победа · +3 балла в лиге")}</small><h2>${name(d.author)}</h2></div>
+ <div class="laurels"><small>${s.resolution || (s.round === 5 ? "Победа в гранд-финале" : s.round === 1 ? "Победа на первом показе" : s.round === 2 ? "Путёвка в лигу победителей" : "Победа · +3 балла в лиге")}</small><h2>${name(d.author)}</h2></div>
  <canvas class="shirt" id="shirt${s.winner}"></canvas>
  <div class="receipts"><div class="votes">${d.voters.map((v, j) => `<span style="--delay:${0.48 + j * 0.18}s;--t:${colors[v]}">${name(v)}　+${d.rate}</span>`).join("") || "<small>Без голосов</small>"}</div>
  ${d.bonus ? `<strong>Единогласно　+${d.bonus}</strong>` : ""}
- <b>+${d.points} очков</b></div>${s.round < 3 ? `<span class="nextRoute">${name(s.duel[1 - s.winner].author)} → лига «Второй шанс»</span>` : ""}</section>`;
+ <b>+${d.points} очков</b></div>${s.round === 1 ? `<span class="nextRoute">Дальше — против новой коллекции</span>` : s.round === 2 ? `<span class="nextRoute">${name(s.duel[1 - s.winner].author)} → лига «Второй шанс»</span>` : ""}</section>`;
 }
 function faceOff() {
   return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 5 ? "Битва чемпионов" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
@@ -211,12 +213,10 @@ function battle() {
       : host
         ? '<span id="ballots">' + ballotText() + "</span>"
         : s.done
-          ? s.mine.some(Boolean) && !(s.round === 3 && !s.game)
-            ? s.game
-              ? "<span class='sitOut'>Твоя футболка в дуэли. Сейчас голосуют другие.</span>"
-              : "Твоя дуэль · ждём голосов"
-            : "Голос принят"
-          : "Выбери фаворита") +
+          ? "Голос принят"
+          : s.mine.some(Boolean)
+            ? "Можно голосовать и за свою футболку"
+            : "Выбери фаворита") +
     "　" +
     (s.index + 1) +
     "/" +
@@ -244,7 +244,7 @@ function battle() {
           "answer " +
           (s.winner === i ? "won" : "") +
           (s.choice === i ? " picked" : "");
-        return host || block || s.mine?.[i]
+        return host || block
           ? '<div class="' + cls + '">' + body + "</div>"
           : button(body, "send(" + i + ")", cls);
       })
@@ -312,6 +312,7 @@ function render() {
     html = host
       ? lobby()
       : waiting() +
+        (!s.game && s.owner ? personalSwitch() : "") +
         (s.owner
           ? control(
               "Начать игру →",
@@ -343,11 +344,13 @@ function render() {
           .map(
             (d) =>
               '<p class="route">' +
-              (s.round < 3
-                ? d.group === 4
-                  ? "Твоя футболка идёт в «Второй шанс». Впереди ещё две дуэли!"
-                  : "Ты в лиге победителей! Впереди ещё две дуэли."
-                : "Баллы дизайна в лиге · " + d.table) +
+              (s.round === 1
+                ? "Впереди дуэль со второй коллекцией!"
+                : s.round === 2
+                  ? d.group === 4
+                    ? "Твоя футболка идёт в «Второй шанс». Впереди ещё две дуэли!"
+                    : "Ты в лиге победителей! Впереди ещё две дуэли."
+                  : "Баллы дизайна в лиге · " + d.table) +
               "</p>",
           )
           .join("") + html;
@@ -473,6 +476,7 @@ function update() {
 socket.on("state", (v) => {
   s = v;
   update();
+  syncReactions();
 });
 socket.on("links", (v) => {
   links = v;
@@ -480,6 +484,10 @@ socket.on("links", (v) => {
 });
 socket.on("tick", (t) => {
   if ($("clock")) $("clock").textContent = t;
+  if (t === 1 && !host && s.phase === "lines" && !s.done && !s.paused) {
+    const values = phrases();
+    if (values.length) send(values);
+  }
   if (t === 1 && $("pad") && !s.paused) commit();
   if (host) sound.tick(t);
   updateMeter(t);
@@ -717,6 +725,7 @@ function restoreDraft() {
       item?.id !== [s.room, s.phase, s.seq, s.me, s.done, s.completed].join("/")
     )
       return;
+    if (s.phase === "lines") moreFields(item.fields.length);
     document
       .querySelectorAll("input[name=answer]")
       .forEach((e, i) => (e.value = item.fields[i] || ""));
@@ -848,7 +857,23 @@ function fabricShape(c, color) {
   c.restore();
 }
 
+function moreFields(count) {
+  const form = document.querySelector("form.writing");
+  if (!form) return;
+  let n = form.querySelectorAll("input").length;
+  while (n < Math.min(128, count)) {
+    const label = form.querySelector("label:last-of-type").cloneNode(true);
+    label.firstChild.textContent = "Слоган " + ++n;
+    label.querySelector("input").value = "";
+    form.querySelector("button").before(label);
+  }
+}
 function syncWriting() {
+  if (s.phase === "lines") {
+    const last = document.querySelector(".writing label:last-of-type input");
+    if (last?.value.trim())
+      moreFields(document.querySelectorAll(".writing input").length + 1);
+  }
   const inputs = [...document.querySelectorAll(".writing input")];
   let last = -1;
   inputs.forEach((input, i) => {
@@ -871,4 +896,72 @@ function ballotText() {
 }
 socket.on("aliasResult", (ok) => {
   if (!ok) alert("Прозвище пустое или уже занято. Выбери другое.");
+});
+
+function personalSwitch() {
+  return control(
+    "Раунд «Про своих» · " + (s.personal ? "вкл" : "выкл"),
+    "personal",
+    !s.personal,
+    s.personal ? "on" : "",
+  );
+}
+function phrases() {
+  return [...document.querySelectorAll(".writing input")]
+    .map((e) => e.value.trim())
+    .filter(Boolean);
+}
+document.addEventListener("input", (e) => {
+  if (s?.phase === "lines" && e.target.name === "answer")
+    act("phrases", phrases());
+});
+const reactions = ["😂", "🔥", "👏", "💀", "❤️", "😱"];
+function syncReactions() {
+  if (host) return;
+  const show =
+    s.round &&
+    !s.paused &&
+    (s.done || !["write", "lines", "paint", "make"].includes(s.phase));
+  if (!show) {
+    $("cheers")?.remove();
+    return;
+  }
+  if ($("cheers")) return;
+  const bar = document.createElement("nav");
+  bar.id = "cheers";
+  bar.setAttribute("aria-label", "Реакции на общий экран");
+  bar.innerHTML = reactions
+    .map((icon, i) => button(icon, "cheer(" + i + ")"))
+    .join("");
+  document.body.append(bar);
+}
+function cheer(i) {
+  if (!socket.connected || $("cheers").classList.contains("cool")) return;
+  act("react", i);
+  const bar = $("cheers");
+  bar.classList.add("cool");
+  setTimeout(() => bar.classList.remove("cool"), 760);
+}
+const cheerLanes = [0, 0, 0, 0];
+socket.on("reaction", ({ i, icon }) => {
+  if (
+    !host ||
+    !s?.players[i] ||
+    !s.round ||
+    document.querySelectorAll(".cheer").length >= 16
+  )
+    return;
+  const pop = document.createElement("div");
+  pop.className = "cheer";
+  pop.style.setProperty("--team", colors[i]);
+  const lane = cheerLanes.indexOf(Math.min(...cheerLanes));
+  const now = performance.now();
+  const delay = Math.max(0, cheerLanes[lane] - now);
+  if (delay > 750) return;
+  cheerLanes[lane] = now + delay + 560;
+  pop.style.animationDelay = delay + "ms";
+  pop.style[lane % 2 ? "right" : "left"] = (lane < 2 ? 1 : 13) + "vw";
+  pop.innerHTML = reactions[icon] + "<b>" + name(i) + "</b>";
+  document.body.append(pop);
+  setTimeout(() => pop.remove(), 1850 + delay);
 });
