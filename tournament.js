@@ -1,31 +1,43 @@
-// Each pair of collections uses every design exactly once, including odd tables.
+// The third show closes its own block, even with an odd number of designs.
 function opening(order, round) {
+  const show = ((round - 1) % 3) + 1;
   const ids = order.map((i) => round + "-" + i);
-  if (round % 2 && ids.length % 2) ids.pop();
-  if (!(round % 2) && ids.length % 2)
-    ids.unshift(round - 1 + "-" + order.at(-1));
-  const pairs = [];
-  for (let i = 0; i < ids.length; i += 2) pairs.push(ids.slice(i, i + 2));
-  return pairs;
+  if (order.length % 2) {
+    if (show === 1) ids.pop();
+    if (show === 2) ids.unshift(round - 1 + "-" + order.at(-1));
+  }
+  const matches = [];
+  for (let i = 0; i < ids.length; i += 2) {
+    if (ids.length - i === 3) {
+      matches.push(ids.slice(i));
+      break;
+    }
+    matches.push(ids.slice(i, i + 2));
+  }
+  return matches;
 }
-// Both finalists get the highest ranked eligible print from their portfolio.
-function finalPair(gallery, players) {
-  const ranked = [...gallery].sort(
-    (a, b) => b.support - a.support || b.wins - a.wins || a.seed - b.seed,
-  );
-  const leaders = [...players].sort(
+function qualify(gallery, block, previous) {
+  const entries = gallery.filter((d) => d.block === block);
+  const totals = new Map();
+  for (const d of entries)
+    totals.set(d.author, (totals.get(d.author) || 0) + d.points);
+  entries.sort(
     (a, b) =>
-      b.score - a.score ||
-      ranked.findIndex((d) => d.author === a.i) -
-        ranked.findIndex((d) => d.author === b.i),
+      b.support - a.support ||
+      b.wins - a.wins ||
+      totals.get(b.author) - totals.get(a.author) ||
+      a.seed - b.seed,
   );
-  const first = ranked.find((d) => d.author === leaders[0].i);
-  const other = ranked.find(
-    (d) => d.author === leaders[1].i && d.id !== first.opponent,
-  );
-  return [first.id, other.id];
+  const winner = entries.find((d) => d.author !== previous?.author);
+  return {
+    id: winner.id,
+    author: winner.author,
+    votes: winner.support,
+    block,
+    skipped: winner !== entries[0],
+  };
 }
-module.exports = { opening, finalPair };
+module.exports = { opening, qualify };
 
 // Give each asset to at most one designer per collection. Unchosen cards
 // return to the pool for the next collection; printed ones are retired.

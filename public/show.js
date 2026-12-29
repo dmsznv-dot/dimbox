@@ -63,6 +63,10 @@ const banter = {
   ],
 };
 function lineFor(v) {
+  if (v.phase === "qualifier")
+    return v.round === 3
+      ? "Первый билет в финал! Дальше играем из запаса."
+      : "Оба финалиста на месте! Готовьтесь голосовать!";
   if (v.special && v.phase === "intro")
     return "Про своих! Каждый сегодня станет героем шутки!";
   if (v.special && v.phase === "write")
@@ -261,6 +265,13 @@ function awardsShow() {
       : ""
   }${wing(1)}</div></section>`;
 }
+function qualifier() {
+  const current = s.finalists.at(-1);
+  return `<section class="tickets"><small>Блок ${current.block} · итоги</small>
+ <h1>${current.block === 1 ? "Первый финалист!" : "Всё готово к финалу!"}</h1>
+ <div class="ticketRow">${s.finalists.map((f) => `<article style="--team:${colors[f.author]}"><strong>Блок ${f.block}</strong><canvas data-ticket="${f.block - 1}"></canvas><h2>${name(f.author)}</h2><b>♥ ${f.votes} · Коллекция ${((Number(f.id.split("-")[0]) - 1) % 3) + 1}</b></article>`).join("")}</div>
+ <p>${current.block === 1 ? "Место в финале закреплено. Дальше — три коллекции из запаса." : current.skipped ? "Лидер уже в финале. Проходит лучшая работа другого автора." : "Две лучшие футболки. Последний голос за вами!"}</p></section>`;
+}
 function interlude() {
   const info = [
     "100 очков за голос",
@@ -286,6 +297,7 @@ function interlude() {
       ? [...s.players].sort((a, b) => b.score - a.score)
       : [];
   return `<section class="announce"><small>${games[s.game]}　•　DIMBOX</small><h1>${s.phase === "drum" ? subtitleWords() : title}</h1><p>${s.phase === "drum" ? "" : host ? subtitleWords() : subtitle}</p>
+ ${s.finalists?.length ? `<small>Уже в финале · ${name(s.finalists[0].author)}</small>` : ""}
  ${finalists.map((p, i) => `<div class="rank" style="--team:${colors[p.i]};--row:${i}"><strong>${i + 1}　${name(p.i)}</strong><b>${p.score}</b></div>`).join("")}
  ${s.phase === "drum" ? '<div class="roll">●　●　●</div>' : ""}</section>`;
 }
@@ -310,7 +322,7 @@ function telecast(html) {
       html +
       '<footer class="musicCredits">Музыка · Kevin MacLeod (incompetech.com) · Carnivale Intrigue, Lagoa v1, Leblon, Suvaco do Cristo · <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · Сведение и перекодирование для DIMBOX</footer>'
     );
-  if (phase === "end") return html;
+  if (phase === "end" || phase === "qualifier") return html;
   if (!s.game && ["reveal", "vote", "result"].includes(phase))
     return '<div class="meter"><div id="progress"></div></div>' + html;
 
@@ -320,7 +332,7 @@ function telecast(html) {
       heading = s.round === 3 ? "Последняя шутка" : "Пишем шутки!";
     if (phase === "write" && s.round === 3)
       detail = "Один ответ. Рассмеши всех!";
-    html = `<section class="announce"><small>${games[s.game]}　/　${!s.game && s.round === 3 ? "Финал" : (s.game ? "Раунд " : s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
+    html = `<section class="announce"><small>${games[s.game]}　/　${!s.game && s.round === 3 ? "Финал" : s.game ? s.stage.title : (s.special ? "Про своих · ×" : "Сет ") + s.round}</small><h1>${heading}</h1><p>${subtitleWords()}</p>${phase === "paint" ? "<small>Принтов на игрока · " + s.quota + "</small>　" : ""}<strong id="readyTotal">${readyText()}</strong></section>`;
   }
   const scene = ["vote", "result"].includes(phase);
   return `<div class="meter"><div id="progress"></div></div><div class="set ${scene ? "duels" : ""}">${scene ? "" : presenter()}<div class="display">${html}</div></div>${["scores", "drum"].includes(phase) || (scene && s.game) ? "" : cast()}`;
@@ -333,6 +345,9 @@ function updateMeter(t) {
   $("progress").classList.toggle("urgent", t <= 5 && lengths[s.phase] >= 20);
 }
 function mountShow() {
+  document
+    .querySelectorAll("[data-ticket]")
+    .forEach((el) => drawShirt(el, s.finalists[el.dataset.ticket].shirt));
   if (s.phase === "reveal") revealLines();
   if (!host) return;
   updateMeter(s.left);

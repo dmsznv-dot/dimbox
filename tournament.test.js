@@ -1,38 +1,55 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { opening, finalPair, deal } = require("./tournament");
+const { opening, qualify, deal } = require("./tournament");
 const bots = require("./bots");
 for (let n = 3; n <= 8; n++) {
-  test("Шесть показов и финал без реванша · " + n, () => {
+  test("Независимые блоки по три коллекции · " + n, () => {
     const order = Array.from({ length: n }, (_, i) => i);
-    const pairs = [1, 2, 3, 4, 5, 6].flatMap((round) => opening(order, round));
-    assert.equal(new Set(pairs.flat()).size, 6 * n);
-    const gallery = pairs.flatMap((pair) =>
-      pair.map((id, i) => ({
-        id,
-        author: Number(id.split("-")[1]),
-        opponent: pair[1 - i],
-        support: 1,
-        wins: 1,
-        seed: 0,
-      })),
-    );
-    for (const [a, b] of pairs)
-      assert.notEqual(a.split("-")[1], b.split("-")[1]);
-    for (const a of order)
-      for (const b of order) {
-        if (a === b) continue;
-        const players = order.map((i) => ({
-          i,
-          score: i === a ? 2 : i === b ? 1 : 0,
-        }));
-        const [x, y] = finalPair(gallery, players);
-        assert.equal(Number(x.split("-")[1]), a);
-        assert.equal(Number(y.split("-")[1]), b);
-        assert.notEqual(gallery.find((d) => d.id === x).opponent, y);
+    const gallery = [];
+    for (const block of [1, 2]) {
+      const shows = [1, 2, 3].flatMap((i) =>
+        opening(order, i + 3 * (block - 1)),
+      );
+      const ids = shows.flat();
+      assert.equal(new Set(ids).size, 3 * n);
+      assert.equal(ids.length, 3 * n);
+      for (const show of shows) {
+        assert.equal(
+          new Set(show.map((id) => id.split("-")[1])).size,
+          show.length,
+        );
+        for (const id of show) {
+          const [r, author] = id.split("-").map(Number);
+          assert.equal(Math.ceil(r / 3), block);
+          gallery.push({
+            id,
+            author,
+            block,
+            support: n - author,
+            wins: 1,
+            points: 100,
+            seed: gallery.length,
+          });
+        }
       }
+    }
+    const first = qualify(gallery, 1);
+    const second = qualify(gallery, 2, JSON.parse(JSON.stringify(first)));
+    assert.equal(first.author, 0);
+    assert.equal(second.author, 1);
+    assert.equal(second.skipped, true);
+    assert.match(first.id, /^[123]-/);
+    assert.match(second.id, /^[456]-/);
   });
 }
+test("Очки из первого блока не меняют отбор во втором", () => {
+  const items = [
+    { block: 1, author: 1, points: 9999 },
+    { id: "4-1", block: 2, author: 1, support: 3, wins: 1, points: 300 },
+    { id: "5-2", block: 2, author: 2, support: 3, wins: 1, points: 400 },
+  ];
+  assert.equal(qualify(items, 2, { author: 0 }).id, "5-2");
+});
 test("Одинаковые материалы и пустой запас — персональные наборы без дублей", () => {
   const players = Array.from({ length: 8 }, (_, i) => ({ i, hand: {} })),
     gallery = [],

@@ -9,16 +9,18 @@ const temp = fs.mkdtempSync(
   require("node:path").join(require("node:os").tmpdir(), "dimbox-"),
 );
 console.log(temp);
-const proc = spawn(process.execPath, ["server.js"], {
-  env: {
-    ...process.env,
-    PORT: large ? "3220" : "3219",
-    BIND: "127.0.0.1",
-    SAVE: temp + "/state.json",
-  },
-  stdio: ["ignore", "pipe", "inherit"],
-});
+const boot = () =>
+  spawn(process.execPath, ["server.js"], {
+    env: {
+      ...process.env,
+      PORT: large ? "3220" : "3219",
+      BIND: "127.0.0.1",
+      SAVE: temp + "/state.json",
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
 
+let proc = boot();
 (async () => {
   await new Promise((ok, fail) => {
     proc.stdout.once("data", ok);
@@ -189,7 +191,9 @@ const proc = spawn(process.execPath, ["server.js"], {
                     s.gallery.length &&
                   new Set(s.gallery.map((d) => d.shirt.text)).size ===
                     s.gallery.length &&
-                  s.gallery.every((d) => d.opponent),
+                  s.finalists.length === 2 &&
+                  s.finalists[0].author !== s.finalists[1].author &&
+                  s.finalists.some((f) => f.id === s.gallery[0].id),
               ),
             );
             assert.equal(await h.locator(".exhibit").count(), 2);
@@ -206,7 +210,46 @@ const proc = spawn(process.execPath, ["server.js"], {
           await h.screenshot({ path: temp + "/party.png" });
           break;
         }
-        if (["intro", "scores", "drum", "reveal"].includes(phase)) {
+        if (
+          ["intro", "scores", "drum", "reveal", "qualifier"].includes(phase)
+        ) {
+          if (phase === "qualifier") {
+            const block = await h.evaluate(() => s.round / 3);
+            await h.waitForFunction(() =>
+              [...document.querySelectorAll("[data-ticket]")].every(
+                (el) => el.width === 1200,
+              ),
+            );
+            assert.equal(await h.locator("[data-ticket]").count(), block);
+            await h.screenshot({
+              path: temp + "/block" + block + ".png",
+              animations: "disabled",
+            });
+            await ps[0].screenshot({
+              path: temp + "/mini" + block + ".png",
+              animations: "disabled",
+            });
+            if (block === 1 && process.argv.includes("--restart")) {
+              const id = await h.evaluate(() => s.finalists[0].id);
+              await h.evaluate(() => act("pause", 0));
+              await h.waitForFunction(() => s.paused);
+              await new Promise((resolve) => {
+                proc.once("exit", resolve);
+                proc.kill();
+              });
+              proc = boot();
+              await new Promise((resolve) => proc.stdout.once("data", resolve));
+              await Promise.all(pages.map((page) => page.reload()));
+              await h.waitForFunction(
+                () => s?.paused && s.players.every((p) => p.online),
+                null,
+                { timeout: 10000 },
+              );
+              assert.equal(await h.evaluate(() => s.finalists[0].id), id);
+              await h.evaluate(() => act("pause", 0));
+              await h.waitForFunction(() => !s.paused);
+            }
+          }
           if (phase === "intro") {
             await ps[0].waitForSelector(".announce");
             assert.ok(
@@ -251,6 +294,16 @@ const proc = spawn(process.execPath, ["server.js"], {
         if (phase === "vote") {
           if (game) {
             assert.equal(await h.locator(".cast").count(), 0);
+            if (await h.evaluate(() => s.duel.length === 3)) {
+              await h.screenshot({
+                path: temp + "/triple.png",
+                animations: "disabled",
+              });
+              await ps[0].screenshot({
+                path: temp + "/triplePhone.png",
+                animations: "disabled",
+              });
+            }
             const phone = ps[0];
             await phone.screenshot({
               path: temp + "/choice.png",
@@ -260,8 +313,8 @@ const proc = spawn(process.execPath, ["server.js"], {
               await phone.evaluate(
                 () =>
                   document
-                    .querySelectorAll(".answer")[1]
-                    .getBoundingClientRect().bottom <=
+                    .querySelectorAll(".answer")
+                    [s.duel.length - 1].getBoundingClientRect().bottom <=
                   document.querySelector("#cheers").getBoundingClientRect().top,
               ),
             );
@@ -290,7 +343,10 @@ const proc = spawn(process.execPath, ["server.js"], {
             }
             for (const p of ps)
               if (await p.evaluate(() => s.mine.some(Boolean)))
-                assert.equal(await p.locator("button.answer").count(), 2);
+                assert.equal(
+                  await p.locator("button.answer").count(),
+                  await h.evaluate(() => s.duel.length),
+                );
           }
 
           assert.ok(

@@ -74,7 +74,7 @@ function lobby() {
     ok = s.players.length >= 3 && s.players.every((p) => p.online);
   return `<div class="grid"><section class="box"><div class="row"><small>01　Выберите игру</small></div>
  <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "15–25 мин" : s.personal ? "15–25 мин" : "10–18 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
- ${s.game ? '<p>Рисуем один раз. Шесть коллекций, затем два лидера встречаются в финале. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор и мат · 18+"][s.level] + "</p>" + personalSwitch()}
+ ${s.game ? '<p>Рисуем один раз. Два блока по три коллекции. Лучшая футболка каждого блока выходит в гранд-финал. Голосовать можно даже за свою футболку!</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Двусмысленности без мата и откровенных тем", "Секс, отношения и крепкие выражения", "Жёсткий юмор и мат · 18+"][s.level] + "</p>" + personalSwitch()}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
  <section class="box ticket"><span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2><p>Подключись к тому же Wi-Fi<br>и наведи камеру на QR-код</p>
@@ -190,7 +190,7 @@ function runway() {
  <b>+${d.points} очков</b></div></section>`;
 }
 function faceOff() {
-  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 7 ? "Битва чемпионов" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
+  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.round === 7 ? "Битва чемпионов" : s.duel.length === 3 ? "Выбор из трёх" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((_, i) => `<article class="look"><canvas class="shirt" id="shirt${i}"></canvas></article>`).join("")}<i>VS</i></div></section>`;
 }
 function battle() {
   const result = s.phase === "result";
@@ -199,7 +199,7 @@ function battle() {
 
   const block = !host && (result || s.done);
   return (
-    `<div class="choiceLine"><strong>${s.round === 7 ? "Финал" : "Показ " + s.round + "/6 · " + (s.index + 1) + "/" + s.total}</strong><span>${result ? s.resolution || "Результаты" : s.done ? "Голос принят" : s.mine.some(Boolean) ? "Можно за свою" : "Выбери фаворита"}</span></div><div class="answers">` +
+    `<div class="choiceLine"><strong>${s.round === 7 ? "Финал" : "Блок " + Math.ceil(s.round / 3) + " · Показ " + (((s.round - 1) % 3) + 1) + "/3"}</strong><span>${result ? s.resolution || "Результаты" : s.done ? "Голос принят" : s.mine.some(Boolean) ? "Можно за свою" : "Выбери фаворита"}</span></div><div class="answers">` +
     s.duel
       .map((d, i) => {
         const body =
@@ -301,6 +301,7 @@ function render() {
             )
           : "");
   else if (["intro", "scores", "drum"].includes(s.phase)) html = interlude();
+  else if (s.phase === "qualifier") html = qualifier();
   else if (s.phase === "reveal") html = comedyStage();
   else if (s.phase === "end") html = awardsShow() + finish();
   else if (["vote", "result"].includes(s.phase)) html = battle();

@@ -210,7 +210,7 @@ const sound = (() => {
       return;
     }
     speak(t);
-    if (phase === "end" || phase === "intro") {
+    if (phase === "end" || phase === "intro" || phase === "qualifier") {
       [60, 64, 67, 72, 76, 79, 84].forEach((n, i) =>
         tone(n, t + i * 0.125, 0.85, 0.115, "triangle"),
       );
