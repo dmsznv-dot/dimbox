@@ -87,3 +87,19 @@ test("Тёмные финалы доступны только в режиме «
     for (let i = 0; i < 24; i++) assert.ok(deck.includes(draw(room, true)));
   }
 });
+
+test("В завязках нет притяжательного «мой» от лица неизвестного рассказчика", () => {
+  const possessive =
+    /^мо(?:й|я|ё|е|ю|и|его|ему|ей|ёй|ею|ёю|ём|ем|им|их|ими)$/iu;
+  for (const q of [
+    lists,
+    personal,
+    hints,
+    personalHints,
+    finals,
+    darkFinals,
+  ].flat(2)) {
+    const words = q.match(/\p{L}+/gu);
+    assert.ok(!words.some((word) => possessive.test(word)), q);
+  }
+});
