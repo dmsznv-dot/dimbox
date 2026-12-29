@@ -1,78 +1,79 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  lists,
   draw,
-  settings,
-  frames,
+  lists,
   personal,
+  hints,
+  personalHints,
   finals,
-  encores,
 } = require("./questions");
-test("Банк заданий", () => {
-  const authored = [
-    ...lists.flat(),
-    ...personal.flat(),
+test("Все завязки уникальны, имя встречается только в персональных и ровно один раз", () => {
+  const ordinary = [...lists.flat(), ...hints.flat(), ...finals];
+  const named = [...personal.flat(), ...personalHints.flat()];
+  const bank = [...ordinary, ...named];
+  assert.equal(bank.length, 264);
+  assert.equal(new Set(bank).size, bank.length);
+  for (const q of ordinary) assert.doesNotMatch(q, /@/);
+  for (const q of named) assert.equal(q.split("@").length, 2);
+  for (const q of bank) {
+    assert.ok(q.trim() === q && q.length > 0 && q.length <= 110, q);
+    assert.doesNotMatch(q, /#|хуй|хуё|пизд|ебан|заеб|бляд/iu);
+  }
+  for (const q of [
+    ...lists[0],
+    ...hints[0],
+    ...personal[0],
+    ...personalHints[0],
     ...finals,
-    ...encores.flat(),
-  ];
-  assert.equal(authored.length, 223);
-  assert.equal(new Set(authored).size, authored.length);
-  for (const q of personal.flat()) assert.equal(q.split("@").length, 2);
-  for (const q of [...lists.flat(), ...finals, ...encores.flat(), ...frames])
-    assert.doesNotMatch(q, /@/);
-  assert.equal(
-    settings.flatMap((x) => x.split("|")).length * frames.length,
-    315,
-  );
-  for (let level = 0; level < 3; level++) {
-    const s = { level, players: [{ name: "Дима" }], used: {} };
-    for (let i = 0; i < 1000; i++) {
-      const q = draw(s, i % 10 === 0);
-      assert.doesNotMatch(q, /[@#]/);
-      if (!level) assert.doesNotMatch(q, /ёб|еба|пизд|хуй|секс|бля/iu);
-    }
-  }
+  ])
+    assert.doesNotMatch(q, /секс|оргия|порно|фетиш/iu);
 });
-test("Имена появляются только в персональном сете", () => {
-  for (let level = 0; level < 3; level++) {
-    const s = { level, used: {}, players: [{ name: "Игрок" }] };
-    for (let i = 0; i < 100; i++) {
-      assert.match(draw(s, false, "Гость$&"), /Гость\$&/);
-      assert.doesNotMatch(draw(s, i % 2 === 0), /Игрок|Гость|@|null/);
-    }
-  }
-});
-test("Партии по восемь человек без повторных завязок, в том числе после перезапуска", () => {
-  for (let level = 0; level < 3; level++) {
-    let room = { level, used: {} };
-    const places = settings[level].split("|");
-    for (let game = 0; game < 100; game++) {
-      const setups = Array.from({ length: 16 }, () => {
-        const q = draw(room);
-        return (
-          frames.find((f) =>
-            places.some((place) => f.replace("#", place) === q),
-          ) || q
+for (const [level, period] of [8, 6, 5].entries()) {
+  test(
+    "Режим " + level + " — полный цикл без повторов и равномерные намёки",
+    () => {
+      for (let start = 0; start < period; start++) {
+        const s = {
+          level,
+          used: {
+            ["stage" + level + "Pace"]: start,
+            ["friends" + level + "Pace"]: start,
+          },
+        };
+        for (const named of [false, true]) {
+          const cards = Array.from({ length: named ? 24 : 50 }, () =>
+            draw(s, false, named ? "Гость$&" : null),
+          );
+          assert.equal(new Set(cards).size, cards.length);
+          const spicy = named ? personalHints[level] : hints[level];
+          cards.forEach((card, i) => {
+            if (named) assert.match(card, /Гость\$&/);
+            const plain = card.replace("Гость$&", "@");
+            assert.equal(spicy.includes(plain), (start + i + 1) % period === 0);
+          });
+        }
+        assert.equal(
+          new Set(Array.from({ length: 12 }, () => draw(s, true))).size,
+          12,
         );
-      });
-      assert.equal(new Set(setups).size, 16);
-      const names = Array.from({ length: 8 }, (_, i) =>
-        draw(room, false, "Гость" + i).replace(/Гость\d/, "@"),
-      );
-      assert.equal(new Set(names).size, 8);
-      draw(room, true);
-      room = JSON.parse(JSON.stringify(room));
-    }
-  }
-});
-test("Весь личный набор за три полные партии и весь финальный набор за один цикл", () => {
-  for (let level = 0; level < 3; level++) {
-    const s = { level, used: {} };
-    const run = (n, deal) =>
-      assert.equal(new Set(Array.from({ length: n }, deal)).size, n);
-    run(24, () => draw(s, false, "Дима"));
-    run(11, () => draw(s, true));
-    run(50, () => draw(s));
-  }
-});
+      }
+    },
+  );
+  test(
+    "Режим " + level + " — смена имени и перезапуск не сбрасывают историю",
+    () => {
+      let s = { level, used: { pace0: 4, personal0: ["старый вопрос"] } };
+      for (let game = 0; game < 100; game++) {
+        const regular = Array.from({ length: 16 }, () => draw(s));
+        const friends = Array.from({ length: 8 }, (_, i) =>
+          draw(s, false, "Гость" + i).replace(/Гость\d/, "@"),
+        );
+        assert.equal(new Set(regular).size, 16);
+        assert.equal(new Set(friends).size, 8);
+        draw(s, true);
+        s = JSON.parse(JSON.stringify(s));
+      }
+    },
+  );
+}
