@@ -211,7 +211,7 @@ const eligible = (p) =>
   s.game || s.round === 3 || !s.duel?.some((d) => d.author === p.i);
 const MAX_ROUNDS = 2;
 const MAX_ART = 18;
-const quota = () => s.round === 1 ? 3 : 1;
+const MAX_LINES = 128;
 const isFinalShow = () => Boolean(s.game && s.round > MAX_ROUNDS);
 const lastFight = () => s.index === s.total - 1;
 function showStage() {
@@ -286,7 +286,7 @@ function view(c) {
     manual: s.pause,
     personal: s.personal !== false,
     special: !!s.special,
-    quota: quota(),
+    maxLines: MAX_LINES,
     maxArt: MAX_ART,
     stage: game && round ? showStage() : undefined,
     duration: s.duration,
@@ -313,9 +313,14 @@ function view(c) {
     if (p && phase === "paint") v.completed = p.savedArt?.length || 0;
     const kind = phase === "paint" ? "art" : "lines";
     const pool = poolFor(kind);
+    const limit = tournament.choices[kind];
+    const options = tournament.capacity(s.players, pool, kind, gallery, limit);
+    if (p && kind === "lines" && !v.done) v.savedLines = p.savedLines;
+    if (p && v.done) v.canAdd = p.input.length < (kind === "art" ? MAX_ART : MAX_LINES);
     v.supply = {
+      options, limit,
       count: tournament.availableCount(pool, gallery, kind),
-      ready: tournament.capacity(s.players, pool, kind, gallery) > 0,
+      ready: options > 0,
       reserve: s.round === 2 && tournament.capacity(s.players,
         kind === "art" ? s.art : s.pool, kind, gallery) > 0,
     };
@@ -611,7 +616,7 @@ function submit(p, x) {
   )
     p.input = x;
   if (s.phase === "make") p.input = shirt(p, x);
-  if (Array.isArray(x) && x.length <= (s.phase === "lines" ? 128 : MAX_ART)) {
+  if (Array.isArray(x) && x.length <= (s.phase === "lines" ? MAX_LINES : MAX_ART)) {
     if (
       s.phase === "paint" &&
       x.length &&
@@ -723,6 +728,15 @@ io.on("connection", async (c) => {
     if (!c.data.host) {
       const p = self(c);
       if (!p) return;
+      if (x.type === "more" && !paused() && Array.isArray(p.input) &&
+          (s.phase === "paint" || s.phase === "lines")) {
+        const art = s.phase === "paint";
+        if (p.input.length >= (art ? MAX_ART : MAX_LINES)) return;
+        p[art ? "savedArt" : "savedLines"] = p.input;
+        p.input = null;
+        broadcast();
+        return;
+      }
       if (x.type === "react") {
         if (
           !s.round ||
@@ -747,7 +761,7 @@ io.on("connection", async (c) => {
         Array.isArray(x.value)
       ) {
         const next = x.value
-          .slice(0, 128)
+          .slice(0, MAX_LINES)
           .map((t) => clean(t, 48))
           .filter(Boolean);
         const changed = next.length !== p.savedLines?.length || next.some((t,i) => t !== p.savedLines[i]);

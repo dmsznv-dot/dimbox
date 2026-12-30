@@ -482,6 +482,14 @@ let proc = boot();
                       ][i],
                 );
               await p.click("form button");
+              if (phase === "lines" && !solo && !i) {
+                await p.getByText("Дополнить слоганы", { exact: true }).click();
+                await p.waitForSelector("#lineCounter");
+                assert.equal(await p.evaluate(() => phrases().length), 2);
+                await p.locator(".writing input").nth(2).fill("Ещё один слоган");
+                assert.match(await p.locator("#lineCounter").innerText(), /3 \/ 128/);
+                await p.click("form button");
+              }
             } else if (phase === "vote")
               await p
                 .locator("button.answer")
@@ -495,11 +503,8 @@ let proc = boot();
                 ),
                 "none",
               );
-              const quota = await p.evaluate(() => s.quota);
-              assert.equal(
-                quota,
-                await p.evaluate(() => (s.round === 1 ? 3 : 1)),
-              );
+              const quota = await p.evaluate(() => s.round === 1 ? 4 : 1);
+              assert.ok(await p.evaluate(n => s.maxArt > n, quota));
               for (let art = 0; art < quota; art++) {
                 await p.waitForFunction((q) => s.completed === q, art);
                 await p.locator(".palette button.swatch").nth((i * 3 + art) % 14).click();
@@ -515,6 +520,12 @@ let proc = boot();
                       : ".paintActions .primary",
                   )
                   .click();
+              }
+              if (!solo && !i) {
+                await p.getByText("Ещё рисунок", { exact: true }).click();
+                await p.waitForSelector("#pad");
+                assert.equal(await p.evaluate(() => s.completed), quota);
+                await p.click(".paintActions button:last-child");
               }
             } else if (phase === "make") {
               assert.ok(

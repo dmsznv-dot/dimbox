@@ -157,13 +157,15 @@ function openLocalRoom() {
 }
 function supplyText() {
   if (!s?.supply) return "";
-  const { count, ready } = s.supply;
+  const { count, ready, options, limit } = s.supply;
   const art = s.phase === "paint";
   const label = art ? "Принтов" : "Разных слоганов";
   if (!ready && s.duration === 30)
     return art ? "Ещё 30 секунд! Добавьте рисунки от разных игроков."
       : "Ещё 30 секунд! Добавьте разные слоганы от нескольких игроков.";
-  return label + " в запасе: " + count + (ready ? " · хватит на сборку" : " · нужно ещё");
+  const stock = label + " в запасе: " + count;
+  if (!ready) return stock + " · нужно ещё";
+  return stock + " · выбор для всех: " + options + "/" + limit;
 }
 function useReserve() {
   if (s.phase === "lines" && phrases().length) return send(phrases());
@@ -348,6 +350,11 @@ function waiting() {
             s.players.length
           : "Смотри на общий экран") +
         "</p>") +
+    (s.supply && s.done
+      ? '<p class="muted" id="supplyHint">' + esc(supplyText()) + '</p>' +
+        (!s.canAdd ? "" :
+          button(s.phase === "paint" ? "Ещё рисунок" : "Дополнить слоганы", "act('more')", "primary"))
+      : "") +
     people() +
     "</section>"
   );
@@ -364,7 +371,7 @@ function fields() {
       ? ""
       : '<p class="muted" id="supplyHint">' +
         (supplyText() || "Пиши сколько успеешь — в игру пойдут только ваши слоганы.") +
-        "</p>") +
+        '</p><p class="muted" id="lineCounter"></p>') +
     tasks
       .map(
         (q, i) =>
@@ -597,6 +604,12 @@ function render() {
       .forEach((el) => drawShirt(el, s.duel[el.dataset.copy].shirt));
   }
   if ($("pad")) setupPad();
+  if (!host && !s.done && s.phase === "lines" && s.savedLines?.length) {
+    moreFields(s.savedLines.length + 1);
+    document.querySelectorAll(".writing input").forEach((el, i) => {
+      el.value = s.savedLines[i] || "";
+    });
+  }
   if (!host && !s.done && ["paint", "write", "lines", "make"].includes(s.phase))
     restoreDraft();
   if ($("preview")) preview();
@@ -841,7 +854,7 @@ function paint() {
     .join("");
   return (
     title() +
-    `<h2>Принт #<span id="num">${s.completed + 1}</span></h2>` +
+    `<h2>Принт <span id="num">${s.completed + 1}</span> / ${s.maxArt}</h2>` +
     `<p class="muted" id="supplyHint">${esc(supplyText())}</p>` +
     '<canvas width="420" height="420" id="pad"></canvas>' +
     palette(inks, "ink", true) +
@@ -851,9 +864,9 @@ function paint() {
     button("Очистить", "clearPad()") +
     '</div><input aria-label="Размер кисти" type="range" min="3" max="40" value="10" id="size"><div class="actions paintActions">' +
     (s.completed + 1 < (s.maxArt || 18)
-      ? button("Сохранить + ещё →", "commit()", "primary")
+      ? button("Сохранить и рисовать ещё →", "commit()", "primary")
       : "") +
-    button("Готово · хватит ✓", "finishPaint()", s.completed + 1 >= (s.maxArt || 18) ? "primary" : "") +
+    button("Закончить ✓", "finishPaint()", s.completed + 1 >= (s.maxArt || 18) ? "primary" : "") +
     '</div><p id="hint"></p>' + reserveButton()
   );
 }
@@ -1401,7 +1414,7 @@ function moreFields(count) {
   const form = document.querySelector("form.writing");
   if (!form) return;
   let n = form.querySelectorAll("input").length;
-  while (n < Math.min(128, count)) {
+  while (n < Math.min(s.maxLines, count)) {
     const label = form.querySelector("label:last-of-type").cloneNode(true);
     label.firstChild.textContent = "Слоган " + ++n;
     label.querySelector("input").value = "";
@@ -1410,6 +1423,8 @@ function moreFields(count) {
 }
 function syncWriting() {
   if (s.phase === "lines") {
+    if ($("lineCounter")) $("lineCounter").textContent =
+      "Твои слоганы: " + phrases().length + " / " + s.maxLines;
     const last = document.querySelector(".writing label:last-of-type input");
     if (last?.value.trim())
       moreFields(document.querySelectorAll(".writing input").length + 1);

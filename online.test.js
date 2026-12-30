@@ -594,6 +594,13 @@ test("Вброс показывает промежуточный счёт оди
             type: "finishPaint",
             value: makePng(palette[i * 2 + 1]),
           });
+          if (i === 0) {
+            await ps[i].waitState(x => x.done && x.canAdd && x.completed === 2);
+            ps[i].emit("action", {seq, type:"more"});
+            await ps[i].waitState(x => !x.done && x.completed === 2);
+            ps[i].emit("action", {seq, type:"finishPaint", value:makePng(palette[2])});
+            await ps[i].waitState(x => x.done && x.completed === 3);
+          }
         }
       } else if (st.phase === "lines") {
         for (let i = 0; i < ps.length; i++) {
@@ -603,6 +610,13 @@ test("Вброс показывает промежуточный счёт оди
             type: "submit",
             value: [`Фраза ${i}-1`, `Фраза ${i}-2`],
           });
+          if (i === 0) {
+            await ps[i].waitState(x => x.seq === seq && x.done && x.canAdd);
+            ps[i].emit("action", {seq, type:"more"});
+            const opened = await ps[i].waitState(x => !x.done && x.savedLines?.length === 2);
+            assert.deepEqual(opened.savedLines, ["Фраза 0-1", "Фраза 0-2"]);
+            ps[i].emit("action", {seq, type:"submit", value:[...opened.savedLines, "Ещё одна"]});
+          }
         }
       } else if (st.phase === "make") {
         assert.equal(st.rounds, 2);

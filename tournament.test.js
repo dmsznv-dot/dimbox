@@ -98,3 +98,24 @@ test("Счётчик слоганов и раздача учитывают од�
   ], "lines");
   assert.equal(availableCount(pool, [], "lines"), 2);
 });
+
+test("У троих по четыре рисунка и двенадцать слоганов, запас остаётся для второй серии", () => {
+  const players = [0, 1, 2].map(i => ({ i, hand: {},
+    savedArt: Array(4).fill("same"),
+    savedLines: Array.from({length: 15}, (_,j) => i + "-" + j),
+  }));
+  const art = materials(players, "art"), lines = materials(players, "lines");
+  const gallery = [];
+  for (const n of [4, 3]) {
+    deal(players, art, gallery, "art");
+    deal(players, lines, gallery, "lines");
+    for (const p of players) {
+      assert.equal(p.hand.art.length, n);
+      assert.equal(p.hand.lines.length, 12);
+      assert.ok([...p.hand.art,...p.hand.lines].every(item => item.by !== p.i));
+      gallery.push({shirt:{...p.hand.art[0], text:p.hand.lines[0].text}});
+    }
+  }
+  assert.equal(new Set(gallery.map(d => d.shirt.artId)).size, 6);
+  assert.equal(new Set(gallery.map(d => d.shirt.text)).size, 6);
+});

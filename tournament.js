@@ -64,6 +64,7 @@ function capacity(players, pool, kind, gallery = [], cap = 6) {
 // Give each asset to at most one designer per collection. Unchosen cards
 // return to the pool for the next collection; printed ones are retired.
 // Never injects built-in/reserve items — only player/participant assets.
+const choices = { art: 4, lines: 12 };
 function deal(players, pool, gallery, kind) {
   const art = kind === "art",
     key = art ? "src" : "text";
@@ -73,7 +74,7 @@ function deal(players, pool, gallery, kind) {
     authorCounts.set(item.by, (authorCounts.get(item.by) || 0) + 1);
 
   for (const p of players) p.hand[kind] = [];
-  for (let pass = 0; pass < (art ? 4 : 8); pass++) {
+  for (let pass = 0; pass < choices[kind]; pass++) {
     const pending = players.slice();
     const count = (p) =>
       [...available.values()].filter((item) => item.by !== p.i).length;
@@ -114,4 +115,4 @@ function availableCount(pool, gallery, kind) {
   return uniqueAvailable(pool, gallery, kind).available.size;
 }
 
-module.exports = { tickets, finalQueue, capacity, deal, materials, availableCount };
+module.exports = { choices, tickets, finalQueue, capacity, deal, materials, availableCount };
