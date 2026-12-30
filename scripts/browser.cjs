@@ -186,25 +186,23 @@ let proc = boot();
           });
         if (phase === "end") {
           if (game) {
+            const rounds = 2;
             assert.deepEqual(breaks, [
-              ["intro", 1],
-              ["qualifier", 3],
-              ["drum", 7],
+              ["intro", 1], ["qualifier", 1], ["qualifier", 2], ["drum", 3],
             ]);
             assert.ok(
               await h.evaluate(
                 () =>
-                  s.gallery.length === s.players.length * 6 &&
-                  new Set(s.gallery.map((d) => d.shirt.src)).size ===
+                  s.gallery.length === s.players.length * s.rounds &&
+                  new Set(s.gallery.map((d) => d.shirt.artId)).size ===
                     s.gallery.length &&
                   new Set(s.gallery.map((d) => d.shirt.text)).size ===
                     s.gallery.length &&
-                  s.finalists.length === 2 &&
-                  s.finalists[0].author !== s.finalists[1].author &&
+                  s.finalists.length >= 2 && s.finalists.length <= 4 &&
                   s.finalists.some((f) => f.id === s.gallery[0].id),
               ),
             );
-            assert.equal(await h.locator(".exhibit").count(), 2);
+            assert.equal(await h.locator(".exhibit").count(), Math.min(2, rounds));
             assert.equal(await h.locator(".worn").count(), 0);
           }
           await h.waitForTimeout(1100);
@@ -222,13 +220,13 @@ let proc = boot();
           ["intro", "scores", "drum", "reveal", "qualifier"].includes(phase)
         ) {
           if (phase === "qualifier") {
-            const block = await h.evaluate(() => s.round / 3);
+            const block = await h.evaluate(() => s.round);
             await h.waitForFunction(() =>
               [...document.querySelectorAll("[data-ticket]")].every(
                 (el) => el.width === 1200,
               ),
             );
-            assert.equal(await h.locator("[data-ticket]").count(), block);
+            assert.equal(await h.locator("[data-ticket]").count(), await h.evaluate(() => s.finalists.length));
             await h.screenshot({
               path: temp + "/block" + block + ".png",
               animations: "disabled",
@@ -405,7 +403,9 @@ let proc = boot();
               await h.locator(".pins b").count(),
               await h.evaluate(() => s.duel.reduce((n, d) => n + d.count, 0)),
             );
-            if (await h.evaluate(() => s.round === 7)) {
+            assert.ok(await h.evaluate(() => s.duel.length === 2 &&
+              s.duel[0].author !== s.duel[1].author && s.streak >= 1));
+            if (await h.evaluate(() => s.finalShow)) {
               await h.waitForTimeout(875);
               await h.screenshot({ path: temp + "/pins.png" });
               await h.waitForTimeout(265);
@@ -474,7 +474,7 @@ let proc = boot();
               for (const input of await p.locator("input[required]").all())
                 await input.fill(
                   game
-                    ? "Слишком крутой для обычной футболки " + i
+                    ? "Слишком крутой для обычной футболки " + i + "-" + await p.evaluate(() => s.round)
                     : [
                         "А можно зарплату в пельменях?",
                         "Мам, я в телевизоре!",
@@ -498,7 +498,7 @@ let proc = boot();
               const quota = await p.evaluate(() => s.quota);
               assert.equal(
                 quota,
-                await p.evaluate(() => (s.round === 1 ? 6 : 0)),
+                await p.evaluate(() => (s.round === 1 ? 3 : 1)),
               );
               for (let art = 0; art < quota; art++) {
                 await p.waitForFunction((q) => s.completed === q, art);
@@ -522,7 +522,7 @@ let proc = boot();
                   [...s.hand.art, ...s.hand.lines].every((a) => a.by !== s.me),
                 ),
               );
-              await p.click(".flip.a button:last-child");
+              if (await p.evaluate(() => s.hand.art.length > 1)) await p.click(".flip.a button:last-child");
               const line = await p.evaluate(() =>
                 Math.min(1, s.hand.lines.length - 1),
               );
@@ -530,7 +530,7 @@ let proc = boot();
               await p.click('[data-f="1"]');
               assert.ok(
                 await p.evaluate(
-                  (l) => model.f === 1 && model.a === 1 && model.l === l,
+                  (l) => model.f === 1 && model.a === Math.min(1, s.hand.art.length - 1) && model.l === l,
                   line,
                 ),
               );

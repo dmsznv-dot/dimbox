@@ -209,38 +209,32 @@ const player = (i) => s.players[i];
 const ready = (p) => p.input != null || (s.phase === "vote" && !eligible(p));
 const eligible = (p) =>
   s.game || s.round === 3 || !s.duel?.some((d) => d.author === p.i);
-const MAX_ROUNDS = 6;
+const MAX_ROUNDS = 2;
 const MAX_ART = 18;
-const quota = () => MAX_ROUNDS;
-const totalRounds = () => s.rounds || MAX_ROUNDS;
-const splitRound = () => Math.floor(totalRounds() / 2);
-const isFinalShow = (r = s.round) => Boolean(s.game && r > totalRounds());
-const blockOf = (r = s.round) =>
-  totalRounds() < 2 ? 1 : r <= splitRound() ? 1 : 2;
-const blockBounds = (r = s.round) => {
-  const total = totalRounds(),
-    split = splitRound();
-  if (total < 2) return [1, total];
-  return r <= split ? [1, split] : [split + 1, total];
-};
-function showStage(round) {
-  if (isFinalShow(round))
-    return {
-      title: "Гранд-финал",
-      detail: "Победители двух блоков встречаются впервые. Решает зал!",
-    };
-  if (totalRounds() < 2) return { title: "Коллекция 1 из 1" };
-  const block = blockOf(round);
-  const [start, end] = blockBounds(round);
-  return {
-    title:
-      "Блок " +
-      block +
-      " · Коллекция " +
-      (round - start + 1) +
-      " из " +
-      (end - start + 1),
-  };
+const quota = () => s.round === 1 ? 3 : 1;
+const isFinalShow = () => Boolean(s.game && s.round > MAX_ROUNDS);
+const lastFight = () => s.index === s.total - 1;
+function showStage() {
+  if (isFinalShow())
+    return { title: lastFight() ? "Гранд-финал" : "Финальная серия" };
+  return { title: "Серия " + s.round + " из 2" };
+}
+function poolFor(kind) {
+  const reserve = kind === "art" ? s.art : s.pool;
+  return [...(reserve || []), ...tournament.materials(s.players, kind, s.round)];
+}
+function startRing(ids) {
+  s.queue = ids;
+  s.total = ids.length - 1;
+  s.index = 0;
+  s.defender = ids[0];
+  s.streak = 0;
+  return vote();
+}
+function crown(id) {
+  const champ = s.gallery.find(d => d.id === id);
+  s.gallery = [champ, ...s.gallery.filter(d => d !== champ)];
+  award(player(champ.author), "Дом моды");
 }
 function view(c) {
   const p = self(c),
@@ -282,8 +276,8 @@ function view(c) {
     seq,
     left,
     round,
-    rounds: totalRounds(),
-    split: splitRound(),
+    rounds: MAX_ROUNDS,
+    streak: game ? s.streak || 0 : 0,
     finalShow: isFinalShow(),
     players,
     me: p?.i,
@@ -294,7 +288,7 @@ function view(c) {
     special: !!s.special,
     quota: quota(),
     maxArt: MAX_ART,
-    stage: game && round ? showStage(round) : undefined,
+    stage: game && round ? showStage() : undefined,
     duration: s.duration,
     resolution: phase === "result" ? s.resolution : null,
     done: p && ready(p),
@@ -304,7 +298,9 @@ function view(c) {
     s.finalists?.length &&
     ["qualifier", "scores", "end"].includes(phase)
   ) {
-    v.finalists = s.finalists.map((f) => ({
+    if (phase === "qualifier" && round === MAX_ROUNDS)
+      v.finalCount = tournament.finalQueue(s.finalists).length;
+    v.finalists = s.finalists.filter(f => phase !== "qualifier" || f.block === round).map((f) => ({
       ...f,
       shirt:
         phase === "qualifier"
@@ -313,30 +309,15 @@ function view(c) {
     }));
   }
   if (phase === "write" && p) v.tasks = p.tasks.map((i) => s.questions[i]);
-  if (phase === "paint") {
-    if (p) v.completed = p.savedArt?.length || 0;
-    const currentArt = s.players.flatMap((a) =>
-      (a.input || a.savedArt || []).map((src) => ({ src, by: a.i })),
-    );
+  if (phase === "paint" || phase === "lines") {
+    if (p && phase === "paint") v.completed = p.savedArt?.length || 0;
+    const kind = phase === "paint" ? "art" : "lines";
+    const pool = poolFor(kind);
     v.supply = {
-      count: currentArt.length,
-      target: s.players.length * MAX_ROUNDS,
-      rounds: tournament.capacity(s.players, currentArt, "art"),
-      max: MAX_ROUNDS,
-    };
-  }
-  if (phase === "lines") {
-    const currentLines = s.players.flatMap((a) =>
-      (a.input || a.savedLines || []).map((text) => ({ text, by: a.i })),
-    );
-    v.supply = {
-      count: currentLines.length,
-      target: s.players.length * MAX_ROUNDS,
-      rounds: Math.min(
-        tournament.capacity(s.players, s.art, "art"),
-        tournament.capacity(s.players, currentLines, "lines"),
-      ),
-      max: MAX_ROUNDS,
+      count: tournament.availableCount(pool, gallery, kind),
+      ready: tournament.capacity(s.players, pool, kind, gallery) > 0,
+      reserve: s.round === 2 && tournament.capacity(s.players,
+        kind === "art" ? s.art : s.pool, kind, gallery) > 0,
     };
   }
   if (phase === "make" && p) v.hand = p.hand;
@@ -352,9 +333,15 @@ function view(c) {
       question,
       index,
       total: s.total,
-      duel: s.duel.map((d) =>
-        phase === "result" ? d : { text: d.text, shirt: d.shirt },
-      ),
+      duel: s.duel.map(d => {
+        if (phase === "result") return d;
+        const entry = { text: d.text, shirt: d.shirt };
+        if (isFinalShow()) {
+          const f = s.finalists.find(t => t.id === d.id);
+          entry.ticket = { block: f.block, champion: f.champion, wins: f.wins };
+        }
+        return entry;
+      }),
       winner: phase === "result" ? s.winner : null,
     });
     if (p) {
@@ -401,15 +388,17 @@ function round() {
 }
 function beginRound() {
   if (isFinalShow()) {
-    s.schedule = [s.finalists.map((f) => f.id)];
-    s.total = s.schedule.length;
-    return vote();
+    const ids = tournament.finalQueue(s.finalists);
+    if (ids.length > 1) return startRing(ids);
+    crown(ids[0]);
+    s.duel = [];
+    return phase("drum", 4);
   }
   const n = s.players.length;
   if (s.game) {
-    if (s.round > 1) return deal();
     for (const p of s.players) p.savedArt = [];
-    return phase("paint", quota() * 50);
+    s.streak = 0;
+    return phase("paint", s.round === 1 ? 150 : 60);
   }
   s.total = s.round === 3 ? 1 : n;
   const order = shuffle(s.players);
@@ -421,11 +410,11 @@ function beginRound() {
 }
 function vote() {
   if (s.game) {
-    s.duel = shuffle(s.schedule[s.index]).map((id) => ({
+    s.duel = [s.defender, s.queue[s.index + 1]].map((id) => ({
       ...s.gallery.find((d) => d.id === id),
     }));
-    s.question = showStage(s.round).title;
-    return phase("vote", isFinalShow() ? 22 : s.duel.length === 3 ? 20 : 16);
+    s.question = showStage().title;
+    return phase("vote", isFinalShow() ? 22 : 16);
   }
   s.question = s.questions[s.index];
   s.duel = shuffle(s.entries[s.index]);
@@ -475,50 +464,47 @@ function tally() {
   let win = top[0];
   if (s.game && top.length > 1) {
     const gap = grandFinal ? top[0].support - top[1].support : 0;
-    s.resolution = gap ? "По голосам на показе" : "Ничья · жребий";
+    s.resolution = gap ? "По голосам за серию" : "Ничья · жребий";
     win = gap ? (gap > 0 ? top[0] : top[1]) : shuffle(top)[0];
   }
   s.winner = win && (s.game || top.length === 1) ? s.duel.indexOf(win) : -1;
   if (s.game) {
     for (const d of s.duel) {
       const entry = s.gallery.find((g) => g.id === d.id);
-      entry.support += d.count;
-      entry.wins += Number(d === win);
-      if (!grandFinal) entry.points = d.points;
+      if (!grandFinal) {
+        entry.support += d.count;
+        entry.wins += Number(d === win);
+      }
+      entry.points = (entry.points || 0) + d.points;
     }
-    if (win) player(win.author).outfit = win.shirt;
-    if (!grandFinal) {
-      const block = blockOf();
-      const [, blockEnd] = blockBounds();
-
-      const previous = s.finalists[0];
-      win.route =
-        win.author === previous?.author
-          ? "Автор уже в финале"
-          : tournament.qualify(
-                s.gallery.filter((d) => d.block !== block || d.points != null),
-                block,
-                previous,
-              ).id === win.id
-            ? s.index === s.total - 1 && s.round === blockEnd
-              ? "Выход в финал"
-              : "Лидер блока " + block
-            : "Победа на показе";
-    }
-    if (grandFinal) {
-      const champ = s.gallery.find((g) => g.id === win.id);
-      s.gallery = [champ, ...s.gallery.filter((d) => d !== champ)];
-      award(player(win.author), "Дом моды");
+    player(win.author).outfit = win.shirt;
+    s.streak = win.id === s.defender ? s.streak + 1 : 1;
+    s.defender = win.id;
+    if (lastFight()) {
+      win.route = grandFinal ? "Чемпион" : "Победитель серии " + s.round;
+      if (grandFinal) crown(win.id);
+    } else {
+      win.route = s.streak > 1 ? "Подряд ×" + s.streak : "Остаётся на ринге";
     }
   } else if (max) for (const d of top) s.best.push({ ...d, q: s.question });
-  if (grandFinal) return phase("drum", 4);
+  if (grandFinal && lastFight()) return phase("drum", 4);
   phase("result", s.game ? 4 : 6);
+}
+function supplyReady(kind) {
+  return tournament.capacity(s.players, poolFor(kind), kind, s.gallery) > 0;
+}
+function extend(field) {
+  for (const p of s.players) {
+    if (p.input?.length) p[field] = p.input;
+    p.input = null;
+  }
+  s.duration = s.left = 30;
 }
 function deal() {
   for (const p of s.players) p.hand = {};
   tournament.deal(shuffle(s.players), shuffle(s.art), s.gallery, "art");
   tournament.deal(shuffle(s.players), shuffle(s.pool), s.gallery, "lines");
-  phase("make", s.round > 2 ? 45 : 60);
+  phase("make", s.round === 2 ? 45 : 60);
 }
 function advance() {
   const ps = s.players;
@@ -546,100 +532,41 @@ function advance() {
       );
       return vote();
     case "paint":
-      s.art = tournament.distinctArt(
-        ps.flatMap((p) =>
-          (p.input || p.savedArt || []).map((src) => ({ src, by: p.i })),
-        ),
-      );
-      if (tournament.capacity(ps, s.art, "art") < 1) {
-        for (const p of ps) p.input = null;
-        s.duration = s.left = 30;
-        return;
-      }
-
+      if (!supplyReady("art")) return extend("savedArt");
+      s.art = poolFor("art");
       for (const p of ps) p.savedLines = [];
-      return phase("lines", 120);
+      return phase("lines", s.round === 1 ? 90 : 45);
     case "lines":
-      for (const p of ps)
-        if (!p.input && p.savedLines?.length) p.input = p.savedLines;
-      s.pool = ps.flatMap((p) =>
-        (p.input || []).map((text) => ({ text, by: p.i })),
-      );
-      const artCap = tournament.capacity(ps, s.art, "art");
-      const lineCap = tournament.capacity(ps, s.pool, "lines");
-      if (lineCap < 1) {
-        for (const p of ps) p.input = null;
-        s.duration = s.left = 30;
-        return;
-      }
-      s.rounds = Math.max(1, Math.min(MAX_ROUNDS, artCap, lineCap));
-      s.seeds = shuffle(
-        Array.from({ length: s.rounds * ps.length }, (_, i) => i),
-      );
+      if (!supplyReady("lines")) return extend("savedLines");
+      s.pool = poolFor("lines");
       return deal();
-    case "make":
-      const [blockStart, blockEnd] = blockBounds();
-      const designs = shuffle(
-        ps.map((p) => ({
-          author: p.i,
-          id: s.round + "-" + p.i,
-          block: blockOf(),
-          support: 0,
-          wins: 0,
-
-          shirt: p.input || shirt(p, { a: 0, l: 0, c: 0, f: 0, y: 0 }),
-        })),
-      );
-      designs.forEach((d) => {
-        d.seed = s.seeds.pop();
-        s.gallery.push(d);
-      });
-      const show = s.round - blockStart + 1;
-      if (show === 1 || show === 3) s.order = shuffle(s.order);
-      if (show === 2 && s.order.length % 2 === 0)
-        s.order = [...s.order.slice(1), s.order[0]];
-      s.schedule = tournament.opening(s.order, s.round, blockStart, blockEnd);
-      s.total = s.schedule.length;
-      return vote();
+    case "make": {
+      const designs = shuffle(ps.map(p => ({
+        author: p.i, id: s.round + "-" + p.i, block: s.round,
+        support: 0, wins: 0, seed: s.seeds.pop(),
+        shirt: p.input || shirt(p, { a: 0, l: 0, c: 0, f: 0, y: 0 }),
+      })));
+      s.gallery.push(...designs);
+      return startRing(designs.map(d => d.id));
+    }
     case "vote":
       return tally();
     case "result":
-      if (isFinalShow()) return phase("end", 0);
-      if (++s.index < s.total) return vote();
       if (s.game) {
-        const remCap = Math.min(
-          tournament.capacity(ps, s.art, "art", s.gallery),
-          tournament.capacity(ps, s.pool, "lines", s.gallery),
-        );
-        if (s.round < totalRounds() && remCap < 1) s.rounds = s.round;
-        const total = totalRounds(),
-          split = splitRound();
-        if (total === 1) {
-          if (s.total === 1) {
-            const champ = s.gallery.find((d) => d.id === s.duel[s.winner].id);
-            s.gallery = [champ, ...s.gallery.filter((d) => d !== champ)];
-            award(player(champ.author), "Дом моды");
-            s.duel = [];
-            return phase("drum", 4);
-          }
-          const first = tournament.qualify(s.gallery, 1);
-          const second = tournament.qualify(s.gallery, 1, first);
-          s.finalists = [first, second];
-          return round();
+        if (!lastFight()) {
+          s.index++;
+          return vote();
         }
-        if (s.round === split || s.round === total) {
-          const block = s.round === split ? 1 : 2;
-          const selected = tournament.qualify(
-            s.gallery,
-            block,
-            s.finalists[0],
-          );
-          s.finalists.push(selected);
-          award(player(selected.author), "Финалист блока " + selected.block);
-          if (s.round === split) return phase("qualifier", 10);
+        if (isFinalShow()) return phase("end", 0);
+        const selected = tournament.tickets(s.gallery, s.round, s.defender);
+        for (const f of selected) {
+          if (f.champion) award(player(f.author), "Чемпион серии " + s.round);
+          if (f.record) award(player(f.author), "Рекорд серии " + s.round);
         }
-        if (s.round <= total) return round();
+        s.finalists.push(...selected);
+        return phase("qualifier", 8);
       }
+      if (++s.index < s.total) return vote();
       if (!s.game && s.round < 3) {
         const beforeFinal =
           s.round === 2 && (s.special || s.personal === false);
@@ -665,6 +592,7 @@ function shirt(p, x) {
   if (art && line)
     return {
       src: art.src,
+      artId: art.artId,
       artist: art.by,
       text: line.text,
       writer: line.by,
@@ -822,9 +750,20 @@ io.on("connection", async (c) => {
           .slice(0, 128)
           .map((t) => clean(t, 48))
           .filter(Boolean);
-        const changed = next.length !== (p.savedLines?.length || 0);
+        const changed = next.length !== p.savedLines?.length || next.some((t,i) => t !== p.savedLines[i]);
         p.savedLines = next;
         if (changed) broadcast();
+        return;
+      }
+      if (x.type === "reserve" && s.game && s.round === 2 &&
+          !p.input && !paused() && ["paint", "lines"].includes(s.phase)) {
+        const art = s.phase === "paint";
+        const saved = art ? p.savedArt : p.savedLines;
+        if (supplyReady(art ? "art" : "lines")) {
+          p.input = saved;
+          if (s.players.every(a => ready(a) || a.skip)) advance();
+          broadcast();
+        }
         return;
       }
       if (x.type === "alias" && s.phase === "lobby") {
@@ -944,7 +883,8 @@ io.on("connection", async (c) => {
         s.rounds = MAX_ROUNDS;
         s.finalists = [];
 
-        s.order = shuffle(s.players.map((p) => p.i));
+        s.art = [];
+        s.pool = [];
         s.seeds = shuffle(
           Array.from({ length: MAX_ROUNDS * s.players.length }, (_, i) => i),
         );

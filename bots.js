@@ -298,9 +298,9 @@ function move(s, p) {
     case "write":
       return p.tasks.map((i) => answer(s.questions[i], p, s));
     case "paint":
-      return Array.from({ length: 7 }, () => reserve(s, "art"));
+      return Array.from({ length: s.round === 1 ? 3 : 1 }, () => reserve(s, "art"));
     case "lines":
-      return Array.from({ length: 7 }, () => reserve(s, "lines"));
+      return Array.from({ length: s.round === 1 ? 4 : 2 }, () => reserve(s, "lines"));
     case "make":
       return {
         a: rand(p.hand.art.length),

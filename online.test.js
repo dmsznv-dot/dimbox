@@ -413,7 +413,7 @@ test("Облачный режим (--cloud / Render) отдаёт healthcheck, �
   }
 });
 
-test("Вброс показывает промежуточный счёт один раз, а Шмот сокращает раунды без подмен", async () => {
+test("Вброс показывает промежуточный счёт один раз, а Шмот проводит две серии из запаса", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dimbox-flow-"));
   const port = 3423;
   const proc = spawn(process.execPath, ["server.js"], {
@@ -546,7 +546,7 @@ test("Вброс показывает промежуточный счёт оди
     assert.equal(host.state.phase, "end");
     assert.equal(scoresCount, 1);
 
-    // 2. Shirts: 3 players draw only 2 unique prints & 2 slogans each => rounds auto-reduces to 2, zero bot substitutions!
+    // 2. Shirts: 3 players draw only 2 prints with shared images & 2 slogans each and play two series.
     host.emit("action", { seq: host.state.seq, type: "lobby", value: 0 });
     await host.waitState((s) => s.phase === "lobby");
     host.emit("action", { seq: host.state.seq, type: "game", value: 1 });
@@ -556,17 +556,37 @@ test("Вброс показывает промежуточный счёт оди
     const palette = [
       0xff0000ff, 0x00ff00ff, 0x0000ffff, 0xffff00ff, 0xff00ffff, 0x00ffffff,
     ];
+    const winners = new Map();
+    const seen = new Set();
     for (let step = 0; step < 60; step++) {
       const st = await host.waitState((s) => s.phase !== "lobby");
       if (st.phase === "end") break;
       const seq = st.seq;
-      if (st.phase === "paint") {
+      if (st.phase === "result") {
+        assert.equal(st.duel.length, 2);
+        assert.notEqual(st.duel[0].author, st.duel[1].author);
+        if (st.index) assert.equal(st.duel[0].id, winners.get(st.round));
+        winners.set(st.round, st.duel[st.winner].id);
+        assert.equal(st.streak, st.index + 1);
+        if (!st.finalShow) {
+          if (!st.index) seen.add(st.duel[0].id);
+          assert.ok(!seen.has(st.duel[1].id));
+          seen.add(st.duel[1].id);
+        }
+      }
+      if (st.round === 2 && ["paint", "lines"].includes(st.phase)) {
+        assert.ok(st.supply.reserve);
+        for (const p of ps) {
+          await p.waitState(x => x.seq === seq);
+          p.emit("action", {seq, type:"reserve"});
+        }
+      } else if (st.phase === "paint") {
         for (let i = 0; i < ps.length; i++) {
           await ps[i].waitState((x) => x.seq === seq);
           ps[i].emit("action", {
             seq,
             type: "sketch",
-            value: makePng(palette[i * 2]),
+            value: makePng(palette[0]),
           });
           await ps[i].waitState((x) => x.completed === 1);
           ps[i].emit("action", {
@@ -607,8 +627,10 @@ test("Вброс показывает промежуточный счёт оди
       await host.waitState((s) => s.seq !== seq);
     }
     assert.equal(host.state.phase, "end");
+    assert.equal(seen.size, 6);
     assert.equal(host.state.rounds, 2);
     assert.equal(host.state.gallery.length, 6);
+    assert.equal(new Set(host.state.gallery.map(d => d.shirt.artId)).size, 6);
     assert.ok(
       host.state.gallery.every(
         (d) => d.shirt.artist >= 0 && d.shirt.writer >= 0,

@@ -1,61 +1,41 @@
-// Supports blocks of 1, 2, or 3 collections without leaving orphan designs.
-function opening(order, round, blockStart, blockEnd) {
-  const start = blockStart ?? Math.floor((round - 1) / 3) * 3 + 1;
-  const end = blockEnd ?? start + 2;
-  const pos = round - start + 1;
-  const ids = order.map((i) => round + "-" + i);
-  if (order.length % 2 && start < end) {
-    if (pos === 1) ids.pop();
-    if (pos === 2) ids.unshift(round - 1 + "-" + order.at(-1));
-  }
-  const matches = [];
-  for (let i = 0; i < ids.length; i += 2) {
-    if (ids.length - i === 3) {
-      matches.push(ids.slice(i));
-      break;
-    }
-    matches.push(ids.slice(i, i + 2));
-  }
-  return matches;
+// Within a series a design leaves on its first defeat, so wins are consecutive.
+function tickets(gallery, block, championId) {
+  const designs = gallery.filter(d => d.block === block);
+  const champion = designs.find(d => d.id === championId);
+  const record = designs.filter(d => d.wins >= 2)
+    .sort((a,b) => b.wins - a.wins || b.support - a.support || a.seed - b.seed)[0];
+  return [...new Set([champion, record].filter(Boolean))].map(d => ({
+    id: d.id, author: d.author, block, wins: d.wins, votes: d.support,
+    champion: d === champion, record: d === record,
+  }));
 }
 
-function qualify(gallery, block, previous) {
-  const entries = gallery.filter((d) => d.block === block);
-  const totals = new Map();
-  for (const d of entries)
-    totals.set(d.author, (totals.get(d.author) || 0) + d.points);
-  entries.sort(
-    (a, b) =>
-      b.support - a.support ||
-      b.wins - a.wins ||
-      totals.get(b.author) - totals.get(a.author) ||
-      a.seed - b.seed,
-  );
-  const eligible = entries.filter((d) => d.author !== previous?.author);
-  const winner = eligible.find((d) => d.wins) || eligible[0];
-  return {
-    id: winner.id,
-    author: winner.author,
-    votes: winner.support,
-    block,
-    skipped: winner !== entries[0],
-  };
+// One lane per designer. Prefer a series title, then the longer run.
+// Open across series and introduce the remaining champions as challengers.
+function finalQueue(tickets) {
+  const ranked = [...tickets].sort((a,b) =>
+    Number(b.champion) - Number(a.champion) || b.wins - a.wins ||
+    b.votes - a.votes || b.block - a.block);
+  const unique = ranked.filter((d,i) => ranked.findIndex(x => x.author === d.author) === i);
+  const first = unique.filter(d => d.block === 1).reverse();
+  const second = unique.filter(d => d.block === 2);
+  return [first[0], second[0], first[1], second[1]].filter(Boolean).map(d => d.id);
 }
 
-function fingerprintOf(kind, value) {
+// A submission keeps its identity across shuffles. Older saved games only have src.
+function fingerprintOf(kind, item) {
   return kind === "art"
-    ? value
-    : value.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
+    ? item.artId ?? item.src
+    : item.text.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
 }
 
 function uniqueAvailable(pool, gallery, kind) {
-  const key = kind === "art" ? "src" : "text";
   const taken = new Set(
-    (gallery || []).map((d) => fingerprintOf(kind, d.shirt[key])),
+    (gallery || []).map((d) => fingerprintOf(kind, d.shirt)),
   );
   const available = new Map();
   for (const item of pool || []) {
-    const id = fingerprintOf(kind, item[key]);
+    const id = fingerprintOf(kind, item);
     if (!taken.has(id) && !available.has(id)) available.set(id, item);
   }
   return { taken, available };
@@ -110,80 +90,28 @@ function deal(players, pool, gallery, kind) {
           Number(!!a.seenBy?.includes(p.i)) - Number(!!b.seenBy?.includes(p.i)),
       );
       const item = options[0];
-      const id = fingerprintOf(kind, item[key]);
+      const id = fingerprintOf(kind, item);
       taken.add(id);
       available.delete(id);
       authorCounts.set(item.by, (authorCounts.get(item.by) || 1) - 1);
       (item.seenBy ??= []).push(p.i);
-      p.hand[kind].push({ [key]: item[key], by: item.by });
+      p.hand[kind].push({ [key]: item[key], by: item.by, ...(art && { artId: item.artId }) });
     }
   }
 }
 
-// Compare painted pixels rather than PNG encodings or empty margins.
-// Bot sprites already come from a unique deck.
-function thumbnail(src) {
-  const bytes = Buffer.from(src.slice(src.indexOf(",") + 1), "base64");
-  if (
-    bytes.length < 33 ||
-    bytes.readUInt32BE(16) !== 420 ||
-    bytes.readUInt32BE(20) !== 420
-  )
-    return;
-  try {
-    const { data } = require("pngjs").PNG.sync.read(bytes);
-    let left = 420,
-      right = 0,
-      top = 420,
-      bottom = 0;
-    for (let i = 0; i < 420 * 420; i++) {
-      if (data[i * 4 + 3] < 64) continue;
-      const x = i % 420,
-        y = Math.floor(i / 420);
-      left = Math.min(left, x);
-      right = Math.max(right, x);
-      top = Math.min(top, y);
-      bottom = Math.max(bottom, y);
-    }
-    if (left > right) return;
-    const scale = 24 / Math.max(right - left + 1, bottom - top + 1);
-    const cells = new Float32Array(24 * 24 * 4);
-    for (let x = left; x <= right; x++)
-      for (let y = top; y <= bottom; y++) {
-        const i = (y * 420 + x) * 4;
-        if (data[i + 3] < 64) continue;
-        const j =
-          4 *
-          (Math.floor((x - left) * scale) + 24 * Math.floor((y - top) * scale));
-        for (let c = 0; c < 4; c++)
-          cells[j + c] += (data[i + c] / 255) * scale * scale;
-      }
-    return cells;
-  } catch {
-    return;
-  }
-}
-function similar(a, b) {
-  let total = 0,
-    error = 0;
-  for (let i = 0; i < a.length; i++) {
-    total += a[i] + b[i];
-    error += Math.abs(a[i] - b[i]);
-  }
-  return error < total * 0.11;
-}
-function distinctArt(items) {
-  const seen = new Set(),
-    masks = [];
-  return items.filter(({ src }) => {
-    if (seen.has(src)) return false;
-    seen.add(src);
-    const mask = thumbnail(src);
-    if (!mask) return true;
-    if (masks.some((other) => similar(other, mask))) return false;
-    masks.push(mask);
-    return true;
-  });
+function materials(players, kind, series = 1) {
+  return players.flatMap((p) =>
+    kind === "art"
+      ? (p.input || p.savedArt || []).map((src, i) => ({
+          src, by: p.i, artId: [series, p.i, i].join(":"),
+        }))
+      : (p.input || p.savedLines || []).map((text) => ({ text, by: p.i })),
+  );
 }
 
-module.exports = { opening, qualify, capacity, deal, distinctArt };
+function availableCount(pool, gallery, kind) {
+  return uniqueAvailable(pool, gallery, kind).available.size;
+}
+
+module.exports = { tickets, finalQueue, capacity, deal, materials, availableCount };

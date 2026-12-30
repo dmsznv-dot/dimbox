@@ -1,6 +1,6 @@
 const cues = {
   write: ["Ручки на старт!", "Два ответа. Один шанс рассмешить зал."],
-  paint: ["Время рисовать!", "Нарисуй до шести принтов на телефоне."],
+  paint: ["Время рисовать!", "Нарисуй принты на телефоне."],
   lines: ["Нужна надпись!", "Пиши слоганы, пока есть время!"],
   make: ["На подиум!", "Соедини чужой рисунок и слоган."],
   drum: ["И побеждает…", ""],
@@ -36,7 +36,7 @@ const banter = {
     "Смелее! Ластик на твоей стороне.",
   ],
   lines: [
-    "Запас на шесть показов! Пишите сколько успеете!",
+    "Пишите с запасом на вторую серию!",
     "Напиши то, что не скажешь начальнику.",
     "А теперь подпишем этот хаос!",
   ],
@@ -64,13 +64,16 @@ const banter = {
 };
 function lineFor(v) {
   if (v.phase === "qualifier")
-    return "Первый билет в финал! Дальше играем из запаса.";
+    return v.round === 1 ? "Первая серия позади. Готовим новые футболки!"
+      : v.finalCount === 1 ? "Один автор забрал всё!" : "На ринг возвращаются лучшие!";
   if (v.game && v.phase === "result") {
     const d = v.duel[v.winner];
     if (v.resolution)
       return v.resolution.includes("жребий")
         ? "Монетка выбрала подиум!"
         : "Решили голоса с показа!";
+    if (v.streak >= 3) return "Кто-нибудь вообще может её снять?";
+    if (v.index > 0 && v.winner === 1) return "Смена караула на ринге!";
     if (d.bonus)
       return [
         "Даже соперники хотят такую!",
@@ -91,16 +94,17 @@ function lineFor(v) {
       "Где мой размер?",
     ][(v.round + v.index) % 6];
   }
-  if (v.game && v.phase === "make" && v.split && v.round === v.split + 1)
-    return "Второй блок! Снова в бой, всё из запаса!";
-  if (v.game && v.phase === "make" && v.rounds > 1 && v.round === v.rounds)
-    return "Последний показ перед финалом!";
+  if (v.game && v.phase === "paint")
+    return v.round === 1 ? "Попробуй нарисовать три принта. Лучший выберут другие!"
+      : "Ещё один рисунок? В запасе остались и старые принты!";
+  if (v.game && v.phase === "make" && v.round === 2)
+    return "Новая футболка. Ринг снова свободен!";
   if (v.special && v.phase === "intro")
     return "Про своих! Каждый сегодня станет героем шутки!";
   if (v.special && v.phase === "write")
     return "По двести за голос. Друзей бережём, шутки не жалеем!";
   if (v.game && v.phase === "intro")
-    return "Рисуем принты и пишем слоганы. Из чужих идей собираем шесть футболок. После каждой тройки показов лучшая выходит в финал. Голосовать за себя можно. Мама уже гордится!";
+    return "Рисуем принты и пишем слоганы. По футболке с каждого в каждой серии. Победитель остаётся на ринге! Голосовать за себя можно. Мама уже гордится!";
   if (!v.game) {
     const pick = (a) => a[(v.seq - (v.index || 0) * 2) % a.length];
     if (v.phase === "drum")
@@ -239,7 +243,7 @@ function contestant(p, champ = false) {
       : 0;
   const win =
     champ || (s.phase === "result" && s.duel[s.winner]?.author === p.i);
-  return `<div class="contestant ${win ? "celebrating" : p.ready && s.phase !== "lobby" ? "lockedIn" : ""}" style="--cloth:${p.outfit && !champ ? colors[p.outfit.c] : colors[p.i]};--team:${colors[p.i]};--lag:-${p.i * 0.31}s">
+  return `<div data-move="${(p.i + s.round) % 4}" class="contestant ${win ? "celebrating" : p.ready && s.phase !== "lobby" ? "lockedIn" : ""}" style="--cloth:${p.outfit && !champ ? colors[p.outfit.c] : colors[p.i]};--team:${colors[p.i]};--lag:-${p.i * 0.31}s">
  <div class="puppet"><div class="arm left"><i></i></div><div class="arm right"><i></i></div>
  ${p.outfit && !champ ? `<canvas class="worn" data-player="${p.i}"></canvas>` : '<div class="jersey">✦</div>'}
  <div class="monitor">${p.avatar ? '<img alt="" src="' + p.avatar + '">' : "<span>" + esc(faces[p.i]) + "</span>"}</div></div>
@@ -303,12 +307,15 @@ function shirtStandings() {
     .join("");
 }
 function qualifier() {
-  const f = s.finalists[0];
-  const left = Math.max(1, (s.rounds || 6) - (s.split || 3));
-  return `<section class="tickets"><small>Шмот · половина игры</small><h1>Половина игры позади!</h1>
- <div class="ticketRow"><article style="--team:${colors[f.author]}"><strong>В финале</strong><canvas data-ticket="0"></canvas><h2>${name(f.author)}</h2></article>
- <div class="halfScore"><small>Общий счёт</small>${shirtStandings()}</div></div>
- <p>Впереди ещё ${left} ${left === 1 ? "коллекция" : left < 5 ? "коллекции" : "коллекций"} из запаса. Отбор начинается с нуля!</p></section>`;
+  const cards = s.finalists.map((f, i) => {
+    const title = f.champion ? "Чемпион серии" : "Рекорд серии";
+    return `<article style="--team:${colors[f.author]}"><strong>${title}</strong>
+      <canvas data-ticket="${i}"></canvas><h2>${name(f.author)}</h2>
+      <b>${f.record && f.champion ? "Рекорд · " : ""}Побед подряд: ${f.wins}</b></article>`;
+  }).join("");
+  return `<section class="tickets"><small>Шмот · серия ${s.round} из 2</small>
+    <h1>Лучшие на ринге</h1><div class="ticketRow">${cards}</div>
+    <p>${s.round === 1 ? "Дальше — новые футболки. Неиспользованные работы остаются в запасе." : s.finalCount === 1 ? "Все награды у одного автора. Победитель уже определён!" : "Финалистов: " + s.finalCount + ". По одной работе от автора."}</p></section>`;
 }
 function interlude() {
   const info = [
@@ -322,8 +329,8 @@ function interlude() {
       : cues[s.phase];
   if (s.phase === "intro" && s.game) {
     return `<section class="announce brief"><small>Шмот · правила</small><h1>Свои принты.<br>Один чемпион.</h1>
-    <p>Рисуйте принты и пишите слоганы сколько успеете — в игру пойдут только ваши работы, без подмен!</p>
-    <p>Собираем до шести коллекций из чужих идей. Если материалов меньше, число коллекций сократится автоматически.</p>
+    <p>Две серии. В каждой собери одну футболку из чужого рисунка и слогана. Победитель остаётся на ринге до первого поражения.</p>
+    <p>В финал идут чемпионы и авторы самых длинных серий от двух побед подряд. За себя голосовать можно!</p>
     <strong>Дар рисования не нужен. Дар убеждения пригодится.</strong></section>`;
   }
   if (!s.game && s.phase === "intro")
@@ -351,7 +358,7 @@ function readyText() {
 }
 function telecast(html) {
   const phase = s.phase;
-  document.body.dataset.scene = phase;
+
   if (phase === "lobby")
     return (
       '<div class="marquee">' +
@@ -587,4 +594,51 @@ function comedyStage() {
   return `<section class="club ${s.round === 3 ? "encore" : ""} ${result ? "settled" : ""}" style="--cols:${s.duel.length >= 7 ? 4 : s.duel.length === 3 || s.duel.length > 4 ? 3 : 2}">
  <div class="clubLine"><b>ВБРОС</b><span>${s.special ? "Про своих" : s.round === 3 ? "На бис" : "Сет " + s.round + " · " + (s.index + 1) + "/" + s.total}</span><strong>${status}</strong></div>
  <h2>${esc(s.question)}</h2><div class="answers">${cards}</div>${crowd}</section>`;
+}
+
+// Keep the scenery mounted across socket updates and round changes.
+function lightStage(v) {
+  const body = document.body;
+  const final = v.phase === "end" || v.phase === "drum" ||
+    (v.game ? v.finalShow : v.round === 3);
+  body.dataset.scene = v.phase;
+  body.dataset.lights = final ? "gold" : !v.round ? "lobby" :
+    !v.game ? (v.special ? "afterhours" : "club") : v.round === 2 ? "lagoon" : "electric";
+  body.classList.toggle("showPaused", !!v.paused);
+  if (!host) return;
+  if (!document.getElementById("scenery")) {
+    const set = document.createElement("div");
+    set.id = "scenery";
+    set.setAttribute("aria-hidden", "true");
+    const sparks = Array.from({length: 32}, (_, i) =>
+      `<i style="left:${(37*i+4)%100}%;top:${(i*53+7)%100}%;--size:${4+i%5*2}px;animation-delay:-${i*.89}s;animation-duration:${5+i%6}s"></i>`).join("");
+    set.innerHTML = `<div class="vault"></div><div class="vault inner"></div>
+      <div class="horizon"></div><div class="sparkSky">${sparks}</div>
+      <div class="beamBank"><i></i><i></i><i></i><i></i></div>`;
+    body.prepend(set);
+  }
+  // Round bumpers belong to the shared screen. Never delay a controller.
+  const key = [v.room, v.seq, v.phase].join("/");
+  const set = document.getElementById("scenery");
+  if (set.dataset.shot === key) return;
+  const previous = set.dataset.shot;
+  set.dataset.shot = key;
+  document.getElementById("bumper")?.remove();
+  if (!previous || v.paused || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  let title = "";
+  if (v.game && v.phase === "paint") title = v.round === 1 ? "Серия 01" : "Серия 02";
+  if (v.game && v.phase === "vote" && !v.index)
+    title = v.finalShow ? "Финал" : "На ринг!";
+  if (!v.game && v.phase === "intro")
+    title = final ? "На бис!" : v.special ? "Про своих" : "Сет 0" + v.round;
+  if (!title) return;
+  const band = document.createElement("div");
+  band.id = "bumper";
+  band.setAttribute("aria-hidden", "true");
+  band.innerHTML = `<div><small>✦　${v.game ? "ШМОТ" : "ВБРОС"}　✦</small><strong>${title}</strong></div>`;
+  body.append(band);
+  band.addEventListener("animationend", e => {
+    if (e.target === band) band.remove();
+  });
+  setTimeout(() => band.remove(), 1500);
 }

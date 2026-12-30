@@ -2284,3 +2284,292 @@
     animation: none !important;
   }
 }
+
+.ringTag {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  top: 1vh;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #20152e;
+  background: var(--lime);
+  border: 2px solid #20152e;
+  border-radius: 2em;
+  padding: .25em .8em;
+  box-shadow: 0 3px #20152e;
+  font-size: min(1.35vw, 2.4vh);
+  pointer-events: none;
+}
+.phone .ringTag {
+  font-size: clamp(10px, 3vw, 13px);
+  top: 2px;
+  box-shadow: none;
+}
+
+/* Permanent stage, with a different lighting plot for each act. */
+body {
+  --beam: #8d78ff;
+  --rim: #ff78be;
+  --accent: #d3fc51;
+  --sky: #140f32;
+  --wash: #4a248d;
+}
+[data-lights="lagoon"] {
+  --beam: #1ceccf;
+  --rim: #55abff;
+  --accent: #8affeb;
+  --sky: #061b38;
+  --wash: #0c607a;
+}
+[data-lights="club"] {
+  --beam: #fd427d;
+  --rim: #ffb668;
+  --accent: #ffdfa2;
+  --sky: #240b21;
+  --wash: #821f42;
+}
+[data-lights="afterhours"] {
+  --beam: #ff63cb;
+  --rim: #98a7ff;
+  --accent: #ffc0e4;
+  --sky: #1f0936;
+  --wash: #632477;
+}
+[data-lights="gold"] {
+  --beam: #ffb547;
+  --rim: #ffdb83;
+  --accent: #ffe294;
+  --sky: #100e24;
+  --wash: #633043;
+}
+.tv[data-lights]:not([data-scene="lobby"]) {
+  background: var(--sky);
+  transition: background-color .7s;
+}
+.tv[data-lights]::before, .tv[data-lights]::after { display:none }
+#scenery {
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  pointer-events:none;
+  z-index:-1;
+  background: radial-gradient(ellipse at 50% 80%,transparent 35%,#07071d91 100%);
+}
+#scenery::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:var(--wash);
+  transition:background-color .75s;
+  mask-image:radial-gradient(ellipse at 50% 85%,black,transparent 77%);
+}
+.vault {
+  position:absolute;
+  inset:12% -13% -35%;
+  border-radius:50% 50% 0 0;
+  border-top:2px solid currentColor;
+  box-shadow:0 -1.6vh 0 -.5vh #ffffff12,0 -1px 32px currentColor,inset 0 6px 40px currentColor;
+  color:var(--beam);
+  opacity:.32;
+  transition:color .8s;
+}
+.vault.inner {
+  inset:15% -11% -38%;
+  border-top:5px dotted currentColor;
+  box-shadow:none;
+  color:var(--rim);
+  opacity:.64;
+}
+.horizon {
+  position:absolute;
+  inset:77% -20% -80%;
+  transform:perspective(45vh) rotateX(68deg);
+  transform-origin:50% 0;
+  border-top:3px solid var(--beam);
+  background:linear-gradient(90deg,currentColor 1px,transparent 1px) center top / 6vw 100%,
+    linear-gradient(currentColor 1px,transparent 1px) center top / 100% 6vh;
+  color:var(--beam);
+  opacity:.32;
+  box-shadow:0 -12px 45px currentColor;
+}
+.beamBank, .sparkSky { position:absolute; inset:0 }
+.beamBank i {
+  position:absolute;
+  top:-5%;
+  left:9%;
+  width:29vw;
+  height:118%;
+  transform-origin:50% 0;
+  clip-path:polygon(47% 0,53% 0,100% 100%,0 100%);
+  background:linear-gradient(var(--beam),transparent 90%);
+  opacity:.23;
+  animation:followSpot 9s ease-in-out infinite alternate;
+}
+.beamBank i:nth-child(2) { left:62%; animation-delay:-8s }
+.beamBank i:nth-child(3),.beamBank i:nth-child(4) {
+  left:-9%; opacity:.18; background:linear-gradient(var(--rim),transparent);
+  animation:sideSpot 7s ease-in-out infinite alternate;
+}
+.beamBank i:nth-child(4) { left:80%; scale:-1 1; animation-delay:-4s }
+@keyframes followSpot { from { transform:rotate(-25deg) } to { transform:rotate(25deg) } }
+@keyframes sideSpot { from { transform:rotate(-40deg) } to { transform:rotate(-4deg) } }
+.sparkSky i {
+  position:absolute;
+  height:var(--size);
+  width:var(--size);
+  clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);
+  background:var(--accent);
+  animation:glitter linear infinite;
+}
+@keyframes glitter {
+  0%,100% { opacity:0; transform:translateY(4vh) scale(.3) }
+  33% { opacity:.76; transform:translateY(0) scale(1.15) }
+  53% { opacity:.35; transform:translateY(-3vh) scale(.8) }
+  100% { transform:translateY(-10vh) scale(.2) }
+}
+.tv.comedy:not([data-lights="gold"]) #scenery {
+  background:repeating-linear-gradient(90deg,#0005,transparent 4vw,#ff869712 6vw,#0005 9vw);
+}
+.comedy .horizon { background:none; border-radius:50% }
+.tv[data-lights="lagoon"] .announce {
+  background:radial-gradient(ellipse at top,#126182,#102151);
+  border-color:#071635;
+  box-shadow:inset 0 0 0 3px #4bd8ca,0 8px #081536;
+}
+.tv[data-lights="gold"] .vault { opacity:.56 }
+.tv[data-lights="gold"] .sparkSky { scale:1.04 }
+.tv[data-lights="gold"] .beamBank { transform:rotate(180deg) }
+.tv[data-lights="gold"] .beamBank i { animation-duration:5.5s }
+[data-lights="gold"]:is(.tv,.phone) :is(.announce,.ceremony) {
+  background:
+    radial-gradient(ellipse at 50% 0,#e8994136,transparent 62%),
+    radial-gradient(ellipse at 50% 100%,#583044,#18152e 76%);
+  border-color:#261731;
+  box-shadow:inset 0 0 0 2px #ffd986,inset 0 0 0 7px #221b39,
+    inset 0 0 0 8px #d5995655,0 8px #100a20,0 0 42px #f3984230;
+}
+[data-lights="gold"] :is(.announce,.ceremony) :is(h1,small,strong),
+.tv[data-lights="gold"] .laurels small { color:#ffe29d }
+[data-lights="gold"] .ringTag { background:var(--accent) }
+.phone[data-lights="gold"] { background-color:#21182c; --lime:#ffe18b }
+.phone { transition:background-color .45s }
+.tv[data-lights="gold"] .cast::before { border-color:#ffcf77 }
+.tv[data-lights="gold"] .clubLine b { background:#ffdf92; color:#271429 }
+
+/* Lit panels sit behind the print. Keep the centre clear. */
+.tv .matchup .look {
+  --panel:#7249df;
+  --border:#d0aaff;
+  background:radial-gradient(ellipse at 50% 40%,#fff5,transparent 64%),
+    linear-gradient(155deg,var(--panel),#120e34);
+  box-shadow:inset 0 0 0 3px var(--border),inset 0 0 45px #16072844,0 9px 0 #090722;
+}
+.tv .matchup .look:nth-child(2) { --panel:#f6536c; --border:#ffb47a }
+.tv .matchup .look::before { inset:-38%; opacity:.72; animation-duration:55s }
+.tv[data-lights="lagoon"] .matchup .look { --panel:#008d98; --border:#6df9e4 }
+.tv[data-lights="lagoon"] .matchup .look:nth-child(2) { --panel:#4d68f3; --border:#a5cfff }
+.tv[data-lights="lagoon"] .matchup .look::before {
+  background:repeating-linear-gradient(-40deg,transparent 0 29px,#fff2 30px 32px,transparent 33px 52px);
+  animation:flowLines 8s linear infinite alternate;
+}
+@keyframes flowLines { to { transform:translateX(12%) } }
+.tv[data-lights="gold"] .matchup .look { --panel:#2b4185; --border:#ffdd97 }
+.tv[data-lights="gold"] .matchup .look:nth-child(2) { --panel:#8d2957 }
+.tv[data-lights="gold"] .matchup .look::before {
+  background:repeating-conic-gradient(#ffd98830 0deg 1deg,transparent 1deg 8deg,#ffd9881f 8deg 12deg,transparent 12deg 18deg);
+}
+.tv[data-lights="gold"] .matchup .look::after {
+  content:""; position:absolute; inset:9px; border-radius:18px;
+  border:1px solid #ffdc8c91; pointer-events:none;
+}
+.tv .matchup .match i {
+  color:var(--accent);
+  border:3px solid currentColor;
+  box-shadow:0 6px 0 #110922,0 0 22px #09071880;
+  z-index:1;
+}
+.tv[data-scene="vote"] .matchup .match i { animation:vsStamp .42s .17s backwards }
+@keyframes vsStamp { from { opacity:0; scale:1.7; rotate:-17deg } 80% { scale:.94 } }
+.tv[data-scene="vote"] .look:nth-child(2) canvas { animation:newChallenger .55s cubic-bezier(.15,.83,.26,1.08) }
+@keyframes newChallenger { from { opacity:0; translate:42% 0; rotate:10deg } }
+.tv .reveal .designer { animation:spotWinner .6s 1.94s backwards }
+@keyframes spotWinner { from { opacity:0; translate:14% 0 } }
+
+/* Shoulder and elbow animations stay on the same articulated pieces. */
+.tv .contestant .monitor { transform-origin:50% 90%; animation:glance 6s var(--lag) infinite }
+.tv .contestant[data-move="1"] .monitor { animation-direction:reverse; animation-duration:8s }
+.tv .contestant[data-move="2"] .monitor { animation-name:approve }
+.tv .contestant[data-move="3"] .monitor { animation-duration:9s; animation-delay:-4s }
+@keyframes glance {
+  0%,40%,100% { transform:rotate(-3deg) }
+  48%,64% { transform:translateX(4%) rotate(7deg) }
+  74%,85% { transform:rotate(1deg) }
+}
+@keyframes approve {
+  0%,60%,80%,100% { transform:rotate(3deg) }
+  65%,74% { transform:translateY(7%) rotate(-2deg) }
+  70% { transform:translateY(-2%) }
+}
+.tv .contestant:not(.celebrating)[data-move="1"] .puppet { animation:sway 4.8s var(--lag) infinite ease-in-out }
+.tv .contestant:not(.celebrating)[data-move="3"] .puppet { animation:sway 6s var(--lag) infinite ease-in-out reverse }
+@keyframes sway { 0%,100% { transform:rotate(-3deg) } 50% { transform:rotate(4deg) scaleY(.975) } }
+.tv .contestant:not(.celebrating,.lockedIn) .arm.right { animation:stretch 7s var(--lag) infinite }
+@keyframes stretch { 0%,66%,100% {transform:rotate(32deg)} 72%,82% {transform:rotate(61deg)} }
+.tv .lockedIn .arm.left { animation:salute 3.2s ease-in-out infinite }
+@keyframes salute {
+  0%,100% { transform:rotate(86deg) }
+  12%,31% { transform:rotate(123deg) }
+  21%,43% { transform:rotate(95deg) }
+}
+.tv .celebrating .puppet { animation:champDance 1.55s infinite ease-in-out }
+.tv .celebrating .arm.right { animation-delay:-.4s }
+.tv .celebrating .arm.right::after,.tv .celebrating .arm.right i { animation-delay:-.24s }
+@keyframes champDance {
+  0%,48%,100% { transform:scaleY(.97) }
+  20% { transform:translateY(-9%) rotate(-6deg) }
+  61% { transform:translateY(-4%) rotate(2deg) }
+  77% { transform:translateY(-12%) rotate(6deg) }
+}
+
+/* A brief ribbon crosses the studio on major cuts only. */
+#bumper {
+  position:fixed; inset:0; z-index:4; pointer-events:none; display:grid;
+  place-items:center; overflow:hidden;
+  background:linear-gradient(125deg,#100e27 32%,var(--wash) 85%);
+  animation:curtain 1.12s cubic-bezier(.66,0,.24,1) both;
+}
+#bumper::before,#bumper::after {
+  content:""; position:absolute; inset:0 -10%;
+  background:repeating-linear-gradient(90deg,var(--accent) 0 5vw,transparent 5vw 6vw);
+  height:1.6vh; transform:skew(-22deg);
+  animation:track 1.2s linear both;
+}
+#bumper::before { top:8vh }
+#bumper::after { top:auto; bottom:8vh; animation-direction:reverse }
+#bumper div { text-align:center; transform:rotate(-5deg); animation:titleSweep 1.12s both }
+#bumper small { color:var(--accent); letter-spacing:.28em; font-size:min(2vw,3vh) }
+#bumper strong {
+  display:block; font:italic 1000 min(16vw,24vh)/1 Arial;
+  text-transform:uppercase; letter-spacing:-.07em; text-shadow:0 .06em var(--wash);
+}
+@keyframes curtain {
+  0% { clip-path:polygon(0 0,0 0,-20% 100%,0 100%) }
+  25%,72% { clip-path:polygon(0 0,120% 0,100% 100%,0 100%) }
+  100% { clip-path:polygon(120% 0,120% 0,100% 100%,100% 100%) }
+}
+@keyframes track { to { translate:10vw } }
+@keyframes titleSweep {
+  from { opacity:0; translate:-15vw; scale:.9 }
+  29% { opacity:1; translate:-1vw; scale:1 }
+  72% { opacity:1; translate:1vw }
+  to { opacity:0; translate:16vw }
+}
+.showPaused :is(#scenery,#stage) *,
+.showPaused #stage *::before,.showPaused #stage *::after { animation-play-state:paused !important }
+@media (prefers-reduced-motion:reduce) {
+  #bumper,.sparkSky { display:none }
+  .tv .beamBank i { opacity:.08 }
+}
+/* Reserve headroom for the highest jump below a winner's name. */
+.tv .ceremony .celebrating .puppet { scale:.92 }

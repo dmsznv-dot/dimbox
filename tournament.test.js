@@ -1,92 +1,31 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { opening, qualify, deal, capacity, distinctArt } = require("./tournament");
+const { tickets, finalQueue, deal, capacity, materials, availableCount } = require("./tournament");
 
-for (let n = 3; n <= 8; n++) {
-  test("Независимые блоки по три коллекции · " + n, () => {
-    const order = Array.from({ length: n }, (_, i) => i);
-    const gallery = [];
-    for (const block of [1, 2]) {
-      const start = (block - 1) * 3 + 1;
-      const end = start + 2;
-      const shows = [0, 1, 2].flatMap((offset) =>
-        opening(order, start + offset, start, end),
-      );
-      const ids = shows.flat();
-      assert.equal(new Set(ids).size, 3 * n);
-      assert.equal(ids.length, 3 * n);
-      for (const show of shows) {
-        assert.equal(
-          new Set(show.map((id) => id.split("-")[1])).size,
-          show.length,
-        );
-        for (const id of show) {
-          const [r, author] = id.split("-").map(Number);
-          assert.equal(Math.ceil(r / 3), block);
-          gallery.push({
-            id,
-            author,
-            block,
-            support: n - author,
-            wins: 1,
-            points: 100,
-            seed: gallery.length,
-          });
-        }
-      }
-    }
-    const first = qualify(gallery, 1);
-    const second = qualify(gallery, 2, JSON.parse(JSON.stringify(first)));
-    assert.equal(first.author, 0);
-    assert.equal(second.author, 1);
-    assert.equal(second.skipped, true);
-    assert.match(first.id, /^[123]-/);
-    assert.match(second.id, /^[456]-/);
-  });
+function series(block, wins, authors = wins.map((_,i) => i)) {
+  return wins.map((w,i) => ({ id: block+"-"+i, block, author: authors[i],
+    wins: w, support: w*3, seed: i }));
 }
-
-test("Сокращённые блоки (1–5 коллекций) честно разыгрывают все футболки", () => {
-  for (let total = 1; total <= 5; total++) {
-    const split = Math.floor(total / 2);
-    const blocks =
-      total === 1
-        ? [[1, 1]]
-        : [
-            [1, split],
-            [split + 1, total],
-          ];
-    for (let n = 3; n <= 7; n++) {
-      const order = Array.from({ length: n }, (_, i) => i);
-      const allIds = [];
-      for (const [start, end] of blocks) {
-        const blockIds = [];
-        for (let r = start; r <= end; r++) {
-          const shows = opening(order, r, start, end);
-          for (const show of shows) {
-            assert.ok(show.length === 2 || show.length === 3);
-            assert.equal(
-              new Set(show.map((id) => id.split("-")[1])).size,
-              show.length,
-            );
-            blockIds.push(...show);
-          }
-        }
-        assert.equal(blockIds.length, (end - start + 1) * n);
-        assert.equal(new Set(blockIds).size, blockIds.length);
-        allIds.push(...blockIds);
-      }
-      assert.equal(allIds.length, total * n);
-    }
-  }
+test("Держатель ринга и рекордсмен возвращаются, одиночная победа не даёт рекорд", () => {
+  const first = tickets(series(1,[2,0,0,1]),1,"1-3");
+  const second = tickets(series(2,[1,1,1,0]),2,"2-2");
+  assert.deepEqual(finalQueue([...first,...second]),["1-0","2-2","1-3"]);
 });
-
-test("Очки из первого блока не меняют отбор во втором", () => {
-  const items = [
-    { block: 1, author: 1, points: 9999 },
-    { id: "4-1", block: 2, author: 1, support: 3, wins: 1, points: 300 },
-    { id: "5-2", block: 2, author: 2, support: 3, wins: 1, points: 400 },
-  ];
-  assert.equal(qualify(items, 2, { author: 0 }).id, "5-2");
+test("Четыре финалиста выходят попеременно из двух серий", () => {
+  const a = tickets(series(1,[2,0,0,1]),1,"1-3");
+  const b = tickets(series(2,[2,0,0,1],[1,0,3,2]),2,"2-3");
+  assert.deepEqual(finalQueue([...a,...b]),["1-0","2-3","1-3","2-0"]);
+});
+test("Один автор выиграл всё · никакого боя с собой", () => {
+  const a = tickets(series(1,[2,0,0]),1,"1-0");
+  assert.equal(a.length, 1);
+  assert.ok(a[0].champion && a[0].record);
+  assert.deepEqual(finalQueue([...a,...tickets(series(2,[2,0,0]),2,"2-0")]),["2-0"]);
+});
+test("Одинаковые принты двух серий имеют независимые номера", () => {
+  const players = [{i:0, savedArt:["a"]}];
+  const pool = [1,2].flatMap(b => materials(players,"art",b));
+  assert.equal(availableCount(pool,[{shirt:pool[0]}],"art"),1);
 });
 
 test("Раздача без подмен — только работы игроков и точное сокращение раундов", () => {
@@ -133,30 +72,29 @@ test("Раздача без подмен — только работы игро�
   assert.equal(capacity(players, art, "art", gallery), 0);
 });
 
-test("Тот же рисунок со сдвигом считается повтором, другой цвет сохраняется", () => {
-  const { PNG } = require("pngjs");
-  function line(dx, color) {
-    const png = new PNG({ width: 420, height: 420 });
-    png.data.fill(0);
-    for (let i = 30; i < 180; i++)
-      for (let j = 0; j < 10; j++)
-        png.data.writeUInt32BE(color, 4 * (i * 420 + i + j + dx));
-    return {
-      src: "data:image/png;base64," + PNG.sync.write(png).toString("base64"),
-    };
+test("Каждая отправка одинакового рисунка участвует один раз", () => {
+  const players = [0, 1, 2].map((i) => ({
+    i, hand: {}, savedArt: ["same", "same"],
+  }));
+  const pool = materials(players, "art");
+  const gallery = [];
+  for (let r = 2; r > 0; r--) {
+    assert.equal(capacity(players, pool, "art", gallery), r);
+    deal(players, pool, gallery, "art");
+    for (const p of players) {
+      const shirt = p.hand.art[0];
+      assert.notEqual(shirt.by, p.i);
+      gallery.push({ shirt });
+    }
   }
-  const a = line(0, 0x151723ff),
-    b = line(52, 0x151723ff),
-    c = line(0, 0xff3333ff);
-  assert.deepEqual(distinctArt([a, b, c]), [a, c]);
+  assert.equal(new Set(gallery.map(d => d.shirt.artId)).size, 6);
+  assert.equal(capacity(players, pool, "art", gallery), 0);
 });
 
-test("Победители показов имеют приоритет, а финал всегда у разных авторов", () => {
-  const items = [
-    { id: "a", block: 2, author: 0, support: 6, wins: 1, points: 600 },
-    { id: "b", block: 2, author: 1, support: 4, wins: 0, points: 400 },
-    { id: "c", block: 2, author: 2, support: 3, wins: 1, points: 300 },
-  ];
-  assert.equal(qualify(items, 2, { author: 0 }).id, "c");
-  assert.equal(qualify(items.slice(0, 2), 2, { author: 0 }).id, "b");
+test("Счётчик слоганов и раздача учитывают одинаковые фразы один раз", () => {
+  const pool = materials([
+    { i: 0, savedLines: ["Ёж тут"] },
+    { i: 1, input: ["еж  ТУТ", "Вторая"], savedLines: ["черновик"] },
+  ], "lines");
+  assert.equal(availableCount(pool, [], "lines"), 2);
 });

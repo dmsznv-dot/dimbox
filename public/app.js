@@ -157,13 +157,21 @@ function openLocalRoom() {
 }
 function supplyText() {
   if (!s?.supply) return "";
-  const { count, target, rounds, max } = s.supply;
-  const noun = s.phase === "paint" ? "Принтов" : "Слоганов";
-  const word =
-    rounds === 1 ? "коллекцию" : rounds >= 2 && rounds <= 4 ? "коллекции" : "коллекций";
-  if (rounds >= max)
-    return `${noun} в банке: ${count} · хватает на все ${max} коллекций! Можно добавлять ещё для выбора`;
-  return `${noun} в банке: ${count}/${target} · пока на ${rounds} из ${max} ${word}`;
+  const { count, ready } = s.supply;
+  const art = s.phase === "paint";
+  const label = art ? "Принтов" : "Разных слоганов";
+  if (!ready && s.duration === 30)
+    return art ? "Ещё 30 секунд! Добавьте рисунки от разных игроков."
+      : "Ещё 30 секунд! Добавьте разные слоганы от нескольких игроков.";
+  return label + " в запасе: " + count + (ready ? " · хватит на сборку" : " · нужно ещё");
+}
+function useReserve() {
+  if (s.phase === "lines" && phrases().length) return send(phrases());
+  if (s.phase === "paint" && (s.completed || hasInk($("pad")))) return finishPaint();
+  act("reserve");
+}
+function reserveButton() {
+  return s.supply?.reserve ? button("Взять из запаса", "useReserve()", "wide") : "";
 }
 function stageProgress() {
   if (!s?.round || s.phase === "end") return null;
@@ -202,39 +210,16 @@ function stageProgress() {
       pct: Math.min(100, Math.max(8, Math.round(((cur - 0.5 + subFrac) / total) * 100))),
     };
   }
-  const rounds = s.rounds || 6;
-  if (s.phase === "intro")
-    return { label: `Правила · впереди до ${rounds} колл.`, pct: 5 };
-  if (s.phase === "paint")
-    return {
-      label:
-        "Подготовка 1/2 · Рисуем" +
-        (s.supply ? ` · на ${s.supply.rounds}/${s.supply.max} колл.` : ""),
-      pct: 12,
-    };
-  if (s.phase === "lines")
-    return {
-      label:
-        "Подготовка 2/2 · Слоганы" +
-        (s.supply ? ` · на ${s.supply.rounds}/${s.supply.max} колл.` : ""),
-      pct: 20,
-    };
-  if (s.finalShow)
-    return { label: "Гранд-финал · последний этап", pct: 96 };
-  const rem = Math.max(0, rounds - s.round);
-  const sub =
-    s.phase === "make"
-      ? "сборка"
-      : s.phase === "qualifier"
-        ? "отбор в финал"
-        : s.total > 1
-          ? "показ " + (s.index + 1) + "/" + s.total
-          : "показ";
-  const remText =
-    rem > 0 ? "осталось " + rem + " + финал" : "дальше финал";
+  if (s.phase === "intro") return { label: "Правила · две серии и финал", pct: 5 };
+  if (s.phase === "drum") return { label: "Итоги", pct: 99 };
+  const fight = s.duel ? "Бой " + (s.index + 1) + "/" + s.total : "";
+  const part = { paint: "Рисуем", lines: "Слоганы", make: "Сборка", qualifier: "Лучшие работы" };
+  const progress = { paint: 4, lines: 12, make: 18, qualifier: 39 };
+  const step = (s.index + 1 || 0) / (s.total || 1);
   return {
-    label: `Коллекция ${s.round}/${rounds} · ${sub} · ${remText}`,
-    pct: Math.min(92, Math.round(22 + ((s.round - 0.5) / (rounds + 0.5)) * 70)),
+    label: s.stage.title + " · " + (part[s.phase] || fight),
+    pct: Math.round(s.finalShow ? 85 + step * 12 :
+      5 + (s.round - 1) * 40 + (progress[s.phase] || 20 + step * 17)),
   };
 }
 function ticketBody(activeTab) {
@@ -306,7 +291,7 @@ function lobby() {
     ok = s.players.length >= 3 && s.players.every((p) => p.online);
   return `<div class="grid"><section class="box"><div class="row"><small>01　Выберите игру</small></div>
  <div class="cards">${games.map((g, i) => control(icon(i) + "<small>" + (i ? "15–25 мин" : s.personal ? "15–25 мин" : "10–18 мин") + "</small><strong>" + g.toUpperCase() + "</strong><em>" + (i ? "Рисунки и слоганы" : "Дуэли шуток") + "</em>", "game", i, "card " + (s.game === i ? "chosen" : ""))).join("")}</div>
- ${s.game ? '<p>Рисуйте и пишите слоганы сколько успеете — без подмен! До шести коллекций и гранд-финал. Если материалов меньше, раундов будет меньше автоматически.</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Анекдоты категории Б и лёгкие намёки", "Свидания, вечеринки и шутки на грани", "Чёрный юмор и откровенные темы · 18+"][s.level] + "</p>" + personalSwitch()}
+ ${s.game ? '<p>Две серии, по одной футболке с каждого за серию. Победитель остаётся на ринге. Чемпионы и рекордсмены встречаются в финале.</p><p class="muted">Сохраните любимые футболки и принты после финала.</p>' : '<p>Градус юмора</p><div class="actions">' + stages.map((t, i) => control(t, "level", i, s.level === i ? "on" : "")).join("") + '</div><p class="muted" style="margin-top:12px">' + ["Анекдоты категории Б и лёгкие намёки", "Свидания, вечеринки и шутки на грани", "Чёрный юмор и откровенные темы · 18+"][s.level] + "</p>" + personalSwitch()}
  <div class="sep"></div><div class="row"><h3 style="margin:0 auto 0 0">В игре · ${s.players.length}/8</h3>${control("+ Бот", "bot", 0, "on", s.players.length >= 8 || s.players.filter((p) => p.bot).length >= 7)}</div>${people(true)}
  ${control(ok ? "Начать игру　→" : s.players.length < 3 ? "Ждём ещё " + (3 - s.players.length) : "Ждём подключения", "start", 0, "primary wide", !ok)}</section>
  <section class="box ticket">${!watch ? `<div class="modeSwitch" role="tablist" aria-label="Режим подключения"><button class="${activeTab === "local" ? "on" : ""}" onclick="setNetTab('local')">Локально · Wi-Fi</button><button class="${activeTab === "online" ? "on" : ""}" onclick="setNetTab('online')">Онлайн</button></div>` : ""}<span class="tag">Комната　${s.room}</span><h2>Залетай в игру!</h2>${ticketBody(activeTab)}</section></div>`;
@@ -395,7 +380,7 @@ function fields() {
           '"></label>',
       )
       .join("") +
-    '<button class="primary wide">Отправить</button></form>'
+    '<button class="primary wide">Отправить</button></form>' + reserveButton()
   );
 }
 function submitText(e) {
@@ -413,10 +398,20 @@ function submitText(e) {
 function runway() {
   const d = s.duel[s.winner];
   return `<div class="verdict">${faceOff(true)}<section class="reveal from${s.winner}">
- <div class="laurels"><small>${(s.finalShow ? "Чемпион" : d.route || "Победа на показе") + (s.resolution ? " · " + s.resolution : "")}</small></div>
+ <div class="laurels"><small>${(d.route || "Победа") + (s.resolution ? " · " + s.resolution : "")}</small></div>
  <div class="victoryPair"><canvas class="shirt" id="heroShirt"></canvas>
  <div class="designer"><small>Автор сборки</small><h2>${name(d.author)}</h2>${contestant(s.players[d.author])}</div></div>
  <div class="quickComment">${presenter()}<p>${subtitleWords()}</p></div></section></div>`;
+}
+function ringTag(d, i) {
+  let label = "";
+  if (d.ticket) {
+    const t = d.ticket;
+    label = (t.champion ? "Чемпион" : "Рекорд ×" + t.wins) + " · серия " + t.block;
+  }
+  if (i === 0 && s.index > 0)
+    label = (label ? label + " · " : "") + "Побед подряд: " + s.streak;
+  return label ? `<b class="ringTag">${label}</b>` : "";
 }
 function slot(d, i, result) {
   const lost = result && i !== s.winner;
@@ -428,10 +423,10 @@ function slot(d, i, result) {
         )
         .join("")
     : "";
-  return `<article class="look ${result ? (lost ? "cut" : "survivor") : ""}"><canvas class="shirt" id="shirt${i}"></canvas>${lost ? `<canvas class="shirt scrap" data-copy="${i}"></canvas><em></em>` : ""}${result ? `<div class="pins">${badges}</div><strong class="stamp">${lost ? "В галерею" : "★ Победа"} · ${d.count}</strong>` : ""}</article>`;
+  return `<article class="look ${result ? (lost ? "cut" : "survivor") : ""}">${result ? "" : ringTag(d, i)}<canvas class="shirt" id="shirt${i}"></canvas>${lost ? `<canvas class="shirt scrap" data-copy="${i}"></canvas><em></em>` : ""}${result ? `<div class="pins">${badges}</div><strong class="stamp">${lost ? "В галерею" : "★ Победа"} · ${d.count}</strong>` : ""}</article>`;
 }
 function faceOff(result = false) {
-  return `<section class="matchup"><div class="duelBar">${title()}<h3>${s.finalShow ? "Финал · блок 1 против блока 2" : s.duel.length === 3 ? "Выбор из трёх" : "Дуэль " + (s.index + 1) + " / " + s.total}</h3><span id="ballots">${result ? "Голоса раскрыты" : ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((d, i) => slot(d, i, result)).join("")}<i>VS</i></div></section>`;
+  return `<section class="matchup"><div class="duelBar">${title()}<h3>Бой ${s.index + 1} / ${s.total}</h3><span id="ballots">${result ? "Голоса раскрыты" : ballotText()}</span></div><div class="match ${s.duel.length === 3 ? "triple" : ""}">${s.duel.map((d, i) => slot(d, i, result)).join("")}<i>VS</i></div></section>`;
 }
 function battle() {
   const result = s.phase === "result";
@@ -440,10 +435,11 @@ function battle() {
 
   const block = !host && (result || s.done);
   return (
-    `<div class="choiceLine"><strong>${s.finalShow ? "Финал" : esc(s.stage?.title || "Показ")}</strong><span>${result ? s.resolution || "Результаты" : s.done ? "Голос принят" : s.mine.some(Boolean) ? "Можно за свою" : "Выбери фаворита"}</span></div><div class="answers">` +
+    `<div class="choiceLine"><strong>${esc(s.stage.title)}</strong><span>${result ? s.resolution || s.duel[s.winner].route || "Результаты" : s.done ? "Голос принят" : s.mine.some(Boolean) ? "Можно за свою" : "Выбери фаворита"}</span></div><div class="answers">` +
     s.duel
       .map((d, i) => {
         const body =
+          (result ? "" : ringTag(d, i)) +
           (d.shirt
             ? '<canvas class="shirt" id="shirt' + i + '"></canvas>'
             : esc(d.text)) +
@@ -611,6 +607,7 @@ function render() {
     );
 }
 function update() {
+  lightStage(s);
   const playing = !!s.round && s.phase !== "end";
   $("status").innerHTML = host
     ? "●　" + (playing ? "В эфире" : "DIMBOX LIVE")
@@ -694,18 +691,15 @@ function update() {
       draft = [];
       model = null;
       window.scrollTo(0, 0);
-      $("stage")
-        .getAnimations()
-        .forEach((a) => a.cancel());
-      $("stage").className = "enter";
-      if (last && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-        $("stage").animate(
-          [
-            { opacity: 0, transform: "translateY(12px)" },
-            { opacity: 1, transform: "none" },
-          ],
-          280,
-        );
+      const stage = $("stage");
+      stage.getAnimations().forEach(a => a.cancel());
+      if (last && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const continuous = host && ["result", "vote"].includes(s.phase);
+        if (!continuous) stage.animate([
+          { opacity: 0, transform: host ? "translateY(16px) scale(.986)" : "translateY(6px)" },
+          { opacity: 1, transform: "none" },
+        ], { duration: host ? 460 : 180, easing: "cubic-bezier(.16,.78,.26,1)" });
+      }
     }
     render();
     last = key;
@@ -860,7 +854,7 @@ function paint() {
       ? button("Сохранить + ещё →", "commit()", "primary")
       : "") +
     button("Готово · хватит ✓", "finishPaint()", s.completed + 1 >= (s.maxArt || 18) ? "primary" : "") +
-    '</div><p id="hint"></p>'
+    '</div><p id="hint"></p>' + reserveButton()
   );
 }
 function hasInk(pad) {
